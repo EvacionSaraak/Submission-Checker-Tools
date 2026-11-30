@@ -1696,6 +1696,89 @@ await run('Al Khabisi Thiqa CPT 93000 applies factor 1.5 and accepts a lower Net
     '93000 override must not apply to other 9-series codes');
 });
 
+
+function loadModifierFactorApi() {
+  const filename = 'checker_modifiers.js';
+  const code = fs.readFileSync(path.join(__dirname, '..', 'js', filename), 'utf8');
+  const context = {
+    window: {},
+    document: { readyState: 'loading', addEventListener() {} },
+    console
+  };
+  vm.createContext(context);
+  vm.runInContext(code, context, { filename });
+  assert(typeof context.window.ModifierChecker?.findModifierFactor === 'function',
+    'Modifier Checker factor resolver is unavailable');
+  return context.window.ModifierChecker;
+}
+
+const modifierFactorApi = loadModifierFactorApi();
+
+await run('True Life MF7003 Thiqa Medical factor changes to 2 on 30-Nov-2026', () => {
+  const pricingRules = [
+    {
+      facilityId: 'MF7003',
+      facilityID: 'MF7003',
+      matchType: 'Exact List',
+      matchValues: ['99213', '97110'],
+      factors: { D001: 1.3, A001: 1 }
+    }
+  ];
+  const cases = [
+    { encounterDate: '29/11/2026 23:59', active: false },
+    { encounterDate: '30/11/2026 00:00', active: true },
+    { encounterDate: '30/11/2026 12:00', active: true },
+    { encounterDate: '01/12/2026 08:00', active: true },
+    { encounterDate: '', active: false }
+  ];
+  for (const scenario of cases) {
+    for (const receiverID of ['D001', 'A001', 'D004', 'C002']) {
+      for (const facilityID of ['MF7003', 'MF7231', 'MF5020']) {
+        const active = scenario.active && receiverID === 'D001' && facilityID === 'MF7003';
+        assert(pricingApi.isTrueLifeThiqaFactor2({
+          facilityID, receiverID, encounterDate: scenario.encounterDate
+        }) === active,
+        'Pricing factor cutoff/scope mismatch: ' +
+          [facilityID, receiverID, scenario.encounterDate].join(' / '));
+        const modifierFactor = modifierFactorApi.findModifierFactor(
+          pricingRules,
+          facilityID,
+          '99213',
+          receiverID,
+          '',
+          modifierFactorApi.normalizeDate(scenario.encounterDate)
+        );
+        if (active) {
+          assert(modifierFactor === 2, 'Modifier factor should match pricing factor 2');
+          const tariffUnit = 65;
+          const factoredUnit = tariffUnit * modifierFactor;
+          assert(pricingApi.getMedicalTariffMaximum(factoredUnit, 2) === 260,
+            'Medical tariff 65 × factor 2 × quantity 2 should be 260');
+          assert(pricingApi.isWithinMedicalTariffMaximum(260, factoredUnit, 2),
+            'Medical tariff maximum should allow 260');
+          assert(!pricingApi.isWithinMedicalTariffMaximum(260.01, factoredUnit, 2),
+            'Medical tariff maximum must reject an overcharge');
+        }
+      }
+    }
+  }
+  assert(modifierFactorApi.findModifierFactor(
+    pricingRules, 'MF7003', '99213', 'D001', '', '2026-11-29'
+  ) === 1.3, 'Pre-cutoff True Life factor should remain unchanged');
+  assert(modifierFactorApi.findModifierFactor(
+    pricingRules, 'MF7003', '99213', 'A001', '', '2026-11-30'
+  ) === 1, 'Non-Thiqa True Life factor should remain unchanged');
+  assert(modifierFactorApi.findModifierFactor(
+    [], 'MF7003', '90792', 'D001', '', '2026-11-29'
+  ) === 1.3, '90792 must retain its pre-cutoff 1.3 factor');
+  assert(modifierFactorApi.findModifierFactor(
+    [], 'MF7003', '90792', 'D001', '', '2026-11-30'
+  ) === 2, '90792 must switch to factor 2 at the cutoff');
+  assert(modifierFactorApi.findModifierFactor(
+    [], 'MF7003', '97110', 'D001', '', '2026-11-30'
+  ) === 2, 'Factor 2 should apply even without a matching Factors.xlsx rule');
+});
+
 await run('Al Khabisi authorized CPT 97803 uses 1.3 factor times quantity 3', () => {
   const factor = pricingApi.findFactorFromRules([], 'MF5020', '97803', 'D001', 'AUTH-TEST');
   assert(factor.factor === 1.3, 'Expected 97803 to use authorized factor 1.3');
