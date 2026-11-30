@@ -1714,6 +1714,38 @@ function loadModifierFactorApi() {
 
 const modifierFactorApi = loadModifierFactorApi();
 
+await run('Supplemental medical pricing adds 99214 without changing existing tariff entries', () => {
+  const additions = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'json', 'medical_pricing_additions.json'), 'utf8')
+  );
+  const supplement = additions.find(row => row.code === '99214' && row.type === 'CPT');
+  assert(supplement?.price === 140, '99214 must have an AED 140 base price');
+  const original = [
+    { code: '99213', type: 'CPT', price: 95 },
+    { code: '99215', type: 'CPT', price: 189 }
+  ];
+  const merged = pricingApi.mergeMedicalPricingAdditions(original, additions);
+  assert(merged.length === original.length + 1, 'Only 99214 should be added');
+  assert(merged.slice(0, original.length).every((record, index) => record === original[index]),
+    'Existing medical pricing records must be preserved');
+  const matcher = pricingApi.buildMedicalPricingMatcher(merged);
+  assert(matcher.find('3', '99214').price === 140, '99214 must be available as a CPT');
+  assert(pricingApi.isTrueLifeThiqaFactor2({
+    facilityID: 'MF7003',
+    receiverID: 'D001',
+    encounterDate: '30/11/2026'
+  }), 'True Life Thiqa factor 2 must apply from Nov 30');
+  assert(matcher.find('3', '99214').price * 2 === 280,
+    '99214 should have a maximum unit price of AED 280 after factor 2');
+  assert(pricingApi.getMedicalTariffMaximum(280, 1) === 280,
+    'The medical tariff maximum should be AED 280 for quantity 1');
+  const existingHasCode = pricingApi.mergeMedicalPricingAdditions([
+    { code: '99214', type: 'CPT', price: 135 }
+  ], additions);
+  assert(existingHasCode.length === 1 && existingHasCode[0].price === 135,
+    'A future authoritative base record must take precedence over additions');
+});
+
 await run('True Life MF7003 Thiqa Medical factor changes to 2 on 30-Nov-2026', () => {
   const pricingRules = [
     {
