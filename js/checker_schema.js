@@ -1709,7 +1709,7 @@
                     const quantityReviewThreshold = code === '86003' ? 50 : code === '86235' ? 10 : 4;
                     if (Number.isFinite(quantityValue) && quantityValue > quantityReviewThreshold) {
                         remarks.push(
-                            `the quantity for ${code || '(unknown)'} is ${quantity}, kindly double check if this is corrext`
+                            `The quantity for ${code || '(unknown)'} is ${quantity}. Kindly double-check if this is correct.`
                         );
                         isUnknown = true;
                     }
