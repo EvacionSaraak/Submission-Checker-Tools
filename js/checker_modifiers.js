@@ -1170,7 +1170,8 @@
           record.FacilityID,
           record.ActivityCode,
           record.ReceiverID,
-          record.PriorAuthorizationID
+          record.PriorAuthorizationID,
+          record.Date
         );
         const expected = Math.round((baseModifierPrice * factor + Number.EPSILON) * 100) / 100;
 
@@ -1202,7 +1203,8 @@
           record.FacilityID,
           record.ActivityCode,
           record.ReceiverID,
-          record.PriorAuthorizationID
+          record.PriorAuthorizationID,
+          record.Date
         );
         const factoredBasePrice = Math.round((basePrice * factor + Number.EPSILON) * 100) / 100;
         const expectedDiscountedPrice = Math.round((factoredBasePrice * 0.5 + Number.EPSILON) * 100) / 100;
@@ -2198,11 +2200,21 @@
     }
   }
 
-  function findModifierFactor(rules, facilityID, code, receiverID, priorAuthorizationID = '') {
+  function findModifierFactor(rules, facilityID, code, receiverID, priorAuthorizationID = '', encounterDate = '') {
     const facility = String(facilityID || '').trim().toUpperCase();
     const normalizedCode = normalizeCode(code);
     const receiver = String(receiverID || '').trim().toUpperCase();
     const priorAuthorization = String(priorAuthorizationID || '').trim();
+
+    // From 30-Nov-2026, MF7003 Thiqa medical services use factor 2
+    // instead of any previous CPT/facility factor (including 90792).
+    // Date comes from the claim encounter, not the validation run date.
+    const dateKey = normalizeDate(encounterDate);
+    if (facility === 'MF7003' && receiver === 'D001' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(dateKey) &&
+        dateKey >= '2026-11-30') {
+      return 2;
+    }
 
     // CPTs 95018 and 93005 have Thiqa-only 1.3 factors at Al Khabisi,
     // matching checker_pricing's scoped Mandatory Tariff overrides.
@@ -2325,7 +2337,8 @@
           activity.facilityID,
           activity.activityCode,
           activity.receiverID,
-          activity.priorAuthorizationID
+          activity.priorAuthorizationID,
+          activity.date
         );
         const expected = Math.round((baseModifierPrice * factor + Number.EPSILON) * 100) / 100;
 
@@ -2534,6 +2547,7 @@
       normalizeMemberId,
       normalizeDate,
       normalizeClinician,
+      findModifierFactor,
       parseEligibilityWorkbook,
       buildEligibilityMatcher,
       resolveClaimEligibilityMatches,
