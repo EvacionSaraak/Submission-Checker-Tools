@@ -2159,6 +2159,25 @@
     } catch (error) {
       console.warn('[MODIFIERS] Could not load medical_pricing.json for Modifier 52 price validation:', error);
     }
+
+    // Additional tariff records (e.g. CPT 99214) fill missing medical
+    // references without overwriting prices in the master tariff JSON.
+    try {
+      const response = await fetch('../json/medical_pricing_additions.json', { cache: 'no-store' });
+      if (response.ok) {
+        const additions = await response.json();
+        (Array.isArray(additions) ? additions : []).forEach(row => {
+          const code = normalizeCode(row?.code);
+          const type = String(row?.type || 'CPT').trim().toUpperCase();
+          const price = Number(row?.price);
+          if (code && type === 'CPT' && Number.isFinite(price) && !map.has(code)) {
+            map.set(code, price);
+          }
+        });
+      }
+    } catch (error) {
+      console.warn('[MODIFIERS] Could not load supplemental medical pricing:', error);
+    }
     return map;
   }
 
