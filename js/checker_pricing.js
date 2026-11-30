@@ -2145,10 +2145,24 @@ async function handleRun(options = {}) {
       let matchedFactorRule = null;
       if (isMedicalMode && isMedicalPricingMatch) {
         const factorResult = findFactorFromRules(factorRules || [], rec.FacilityID, rec.CPT, pricingReceiverID, rec.PriorAuthorizationID);
-        basePricingFactor = factorResult.factor;
+        // Override the prior base factor, including 90792's 1.3, only for
+        // MF7003 Thiqa encounters on/after the date cutoff.
+        const trueLifeThiqaFactor2 = isTrueLifeThiqaFactor2({
+          facilityID: rec.FacilityID,
+          receiverID: pricingReceiverID,
+          encounterDate: rec.EncounterDate
+        });
+        basePricingFactor = trueLifeThiqaFactor2 ? 2 : factorResult.factor;
         modifierPriceFactor = getCptModifierPriceFactor(rec.CPTModifiers);
         appliedFactor = combinePricingFactors(basePricingFactor, modifierPriceFactor);
-        matchedFactorRule = factorResult.rule;
+        matchedFactorRule = trueLifeThiqaFactor2 ? {
+          facility: 'True Life',
+          facilityId: 'MF7003',
+          serviceType: 'Thiqa factor 2 from 30-Nov-2026',
+          matchType: 'Encounter date from 30-Nov-2026',
+          factors: { D001: 2 },
+          isOverride: true
+        } : factorResult.rule;
 
         if (!Number.isNaN(ref) && ref > 0) {
           effectiveRef = Math.round(ref * appliedFactor * 100) / 100;
@@ -3022,6 +3036,19 @@ function parseEncounterDate(dateStr) {
 }
 
 const ENDO_PRICING_CUTOFF = new Date(2026, 1, 20);
+
+// True Life (MF7003) Thiqa Medical Mandatory Tariff factor: 2 from
+// 30-Nov-2026 (inclusive). Use encounter date, never the upload date.
+const TRUE_LIFE_THIQA_FACTOR_CUTOFF = new Date(2026, 10, 30);
+function isTrueLifeThiqaFactor2({ facilityID, receiverID, encounterDate } = {}) {
+  if (String(facilityID || '').trim().toUpperCase() !== 'MF7003'
+      || String(receiverID || '').trim().toUpperCase() !== THIQA_RECEIVER_ID) return false;
+  const date = parseEncounterDate(encounterDate);
+  return date !== null && !Number.isNaN(date.getTime()) &&
+    date >= TRUE_LIFE_THIQA_FACTOR_CUTOFF;
+}
+
+
 
 // ----------------- Normalization / Matcher -----------------
 function normalizeCode(c) {
@@ -4180,6 +4207,7 @@ function escapeHtml(str) {
 window.__pricingRunImpl = handleRun;
 window.runPricingCheck = runPricingCheck;
 window._pricingTestApi = {
+  isTrueLifeThiqaFactor2,
   isTrueLifeZeroPriceVenipuncture,
   buildTrueLifeZeroPriceVenipunctureRow,
   buildConcisePriceMismatchRemark,
