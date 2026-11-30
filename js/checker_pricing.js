@@ -1750,7 +1750,7 @@ async function handleRun(options = {}) {
     }
 
     showProgress(10, 'Loading pricing resources');
-    const [dentalPricingRaw, clinicianData, endoPricingRaw, medicalPricingRaw] = await Promise.all([
+    const [dentalPricingRaw, clinicianData, endoPricingRaw, medicalPricingRaw, medicalPricingAdditions] = await Promise.all([
       isMedicalMode
         ? Promise.resolve([])
         : loadBundledPricingJson('Dental pricing data', [
@@ -1765,6 +1765,13 @@ async function handleRun(options = {}) {
             '../json/medical_pricing.json',
             'json/medical_pricing.json',
             './json/medical_pricing.json'
+          ])
+        : Promise.resolve([]),
+      isMedicalMode
+        ? loadBundledPricingJson('Supplemental medical pricing', [
+            '../json/medical_pricing_additions.json',
+            'json/medical_pricing_additions.json',
+            './json/medical_pricing_additions.json'
           ])
         : Promise.resolve([])
     ]);
@@ -1804,11 +1811,14 @@ async function handleRun(options = {}) {
     }
     const extracted = extractPricingRecords(xmlDoc);
     const jsonMatcher = buildJsonPricingMatcher(dentalPricingRaw);
-    const medicalMatcher = buildMedicalPricingMatcher(medicalPricingRaw);
+    // Preserve all existing Mandatory Tariff entries; supplements only fill
+    // absent code/type combinations, never replace authoritative base prices.
+    const completeMedicalPricingRaw = mergeMedicalPricingAdditions(medicalPricingRaw, medicalPricingAdditions);
+    const medicalMatcher = buildMedicalPricingMatcher(completeMedicalPricingRaw);
     const knownCptCodeSet = buildKnownCptCodeSet({
       jsonMatcher,
       xlsxMatcher,
-      medicalPricingRaw
+      medicalPricingRaw: completeMedicalPricingRaw
     });
     const clinicianSpecialtyMap = new Map();
     const clinicianNameMap = new Map();
@@ -3105,6 +3115,25 @@ function normalizeTariffType(value) {
   return String(value || '').trim().toUpperCase();
 }
 
+// Large baseline medical_pricing.json is retained verbatim. Supplemental
+// entries are merged only when a matching CPT/tariff type is absent.
+function mergeMedicalPricingAdditions(base, additions) {
+  const original = Array.isArray(base) ? base : [];
+  const result = original.slice();
+  const keys = new Set(original.map(entry =>
+    normalizeTariffType(entry.type || 'CPT') + '|' + normalizeCode(entry.code)
+  ));
+  (Array.isArray(additions) ? additions : []).forEach(entry => {
+    const code = normalizeCode(entry?.code);
+    const price = Number(entry?.price);
+    if (!code || !Number.isFinite(price)) return;
+    const key = normalizeTariffType(entry.type || 'CPT') + '|' + code;
+    if (keys.has(key)) return;
+    keys.add(key);
+    result.push(entry);
+  });
+  return result;
+}
 function buildMedicalPricingMatcher(data) {
   const index = new Map();
   (Array.isArray(data) ? data : []).forEach(entry => {
@@ -4207,6 +4236,8 @@ function escapeHtml(str) {
 window.__pricingRunImpl = handleRun;
 window.runPricingCheck = runPricingCheck;
 window._pricingTestApi = {
+  mergeMedicalPricingAdditions,
+  buildMedicalPricingMatcher,
   isTrueLifeThiqaFactor2,
   isTrueLifeZeroPriceVenipuncture,
   buildTrueLifeZeroPriceVenipunctureRow,
