@@ -2681,6 +2681,91 @@ await run('Authorization missing, missing owner, numeric ID and leading-zero CPT
     'Leading-zero CPT codes must compare equivalently');
 });
 
+
+// Nextcare approval exemption is Dental-only, <= AED 500, and only when
+// EVERY activity in the claim has an empty authorization ID.
+function checkNextcareDentalClaim({
+  net = '500', receiver = 'C002', mode = 'DENTAL',
+  encounterType = '5', authorizationIds = ['']
+} = {}) {
+  const makeNode = fields => ({
+    querySelector(tag) {
+      return Object.prototype.hasOwnProperty.call(fields, tag)
+        ? { textContent: String(fields[tag]) } : null;
+    }
+  });
+  const activities = authorizationIds.map((authId, index) => makeNode({
+    ID: 'A' + index, Code: '01901', Start: '01/12/2026 09:00',
+    Net: '25', Quantity: '1', OrderingClinician: 'CL1',
+    PriorAuthorizationID: authId
+  }));
+  const claim = {
+    ...makeNode({ ID: 'C1', MemberID: 'MEMBER-MINE' }),
+    children: [
+      { localName: 'Net', textContent: net },
+      { localName: 'PayerID', textContent: 'PAYER' }
+    ],
+    getElementsByTagName(tag) {
+      if (tag === 'Activity') return activities;
+      if (tag === 'Encounter') return [makeNode({ Type: encounterType })];
+      return [];
+    }
+  };
+  const xmlDoc = {
+    getElementsByTagName(tag) { return tag === 'Claim' ? [claim] : []; }
+  };
+  return authTestApi.validateClaims(xmlDoc, [], receiver, { claimTypeMode: mode });
+}
+
+await run('Nextcare Dental <=500 has no-authorization exemption (500 inclusive)', () => {
+  for (const net of ['0', '499.99', '500']) {
+    const rows = checkNextcareDentalClaim({ net });
+    assert(rows.length === 1 && rows[0].status === 'valid' && !rows[0].unknown &&
+      rows[0].remarks.length === 0, 'Nextcare Dental no-auth net ' + net + ' should be exempt');
+  }
+  for (const net of ['500.01', '501', '', '-1', 'abc']) {
+    const rows = checkNextcareDentalClaim({ net });
+    assert(rows[0].status !== 'valid',
+      'Nextcare Dental net ' + net + ' must NOT use the new approval exemption');
+  }
+});
+
+await run('Nextcare Dental existing auth disables exemption for the entire claim', () => {
+  for (const authId of ['AUTH-NOT-FOUND', '  AUTH-NOT-FOUND  ']) {
+    const rows = checkNextcareDentalClaim({ net: '500', authorizationIds: [authId] });
+    assert(rows[0].status !== 'valid' &&
+      rows[0].remarks.some(remark => remark.includes('has no authorization for 01901.')),
+      'Existing ' + authId + ' must go through authorization lookup');
+  }
+  const rows = checkNextcareDentalClaim({
+    net: '499', authorizationIds: ['', 'AUTH-NOT-FOUND']
+  });
+  assert(rows.length === 2 && rows[0].status !== 'valid' &&
+    rows[1].remarks.some(remark => remark.includes('has no authorization for 01901.')),
+    'Any one activity with an auth ID must disable exemption across the whole claim');
+  const whitespaceOnly = checkNextcareDentalClaim({
+    net: '500', authorizationIds: ['   ']
+  });
+  assert(whitespaceOnly[0].status === 'valid',
+    'Whitespace-only auth ID must be treated as absent');
+});
+
+await run('Nextcare Dental exemption never runs in Medical mode or other receivers', () => {
+  const scenarios = [
+    { net: '500', mode: 'MEDICAL' },
+    { net: '500', mode: '' },
+    { net: '500', encounterType: '3' },
+    { net: '500', receiver: 'A001' },
+    { net: '500', receiver: 'D001' }
+  ];
+  for (const scenario of scenarios) {
+    const rows = checkNextcareDentalClaim(scenario);
+    assert(rows.length === 1 && rows[0].status !== 'valid',
+      'Nextcare exemption must not apply outside Dental/Nextcare scope: ' +
+      JSON.stringify(scenario));
+  }
+});
+
 if (process.exitCode) {
   process.exit(process.exitCode);
 }
