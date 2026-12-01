@@ -1181,6 +1181,27 @@ function validateClaims(xmlDoc, xlsxData, receiverID = '', options = {}) {
     const isADNICDentalExempt = String(receiverID || '').trim().toUpperCase() === 'A002' &&
       String(options.claimTypeMode || '').trim().toUpperCase() === 'DENTAL' &&
       claimNetRaw !== '' && Number.isFinite(claimNet) && claimNet < 500;
+    // Nextcare (C002) Dental claims with a claim-level Net of AED 500 or
+    // less do not require approval, regardless of network. This exemption
+    // is exclusively for Dental checker mode and non-Medical encounters.
+    // Only use an explicitly recorded, non-negative claim Net.
+    const isNextcareDentalExempt =
+      String(receiverID || '').trim().toUpperCase() === CHECKPOINT_NEXTCARE_RECEIVER_ID &&
+      String(options.claimTypeMode || '').trim().toUpperCase() === 'DENTAL' &&
+      !isMedicalClaim &&
+      claimNetRaw !== '' && Number.isFinite(claimNet) &&
+      claimNet >= 0 && claimNet <= 500;
+    if (isNextcareDentalExempt) {
+      acts.forEach(a => results.push({
+        claimId: cid, memberId: mid, id: getText(a, "ID"), code: getText(a, "Code"),
+        start: getText(a, "Start"), authID: (getText(a, "PriorAuthorizationID") || getText(a, "PriorAuthorization")).trim(),
+        netTotal: getText(a, "Net") || getText(a, "NetTotal"), qty: getText(a, "Quantity") || "1",
+        ordering: getText(a, "OrderingClinician"), description: authRules[getText(a, "Code")]?.description || "",
+        xlsRow: {}, xlsAllAuthRows: [], denialCode: "", denialReason: "",
+        status: "valid", remarks: [], unknown: false
+      }));
+      return;
+    }
     if (isADNICDentalExempt) {
       acts.forEach(a => results.push({
         claimId: cid, memberId: mid, id: getText(a, "ID"), code: getText(a, "Code"),
