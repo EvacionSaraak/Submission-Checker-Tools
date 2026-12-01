@@ -1189,6 +1189,7 @@ function validateClaims(xmlDoc, xlsxData, receiverID = '', options = {}) {
       String(receiverID || '').trim().toUpperCase() === CHECKPOINT_NEXTCARE_RECEIVER_ID &&
       String(options.claimTypeMode || '').trim().toUpperCase() === 'DENTAL' &&
       !isMedicalClaim &&
+      !acts.some(a => Boolean((getText(a, 'PriorAuthorizationID') || getText(a, 'PriorAuthorization')).trim())) &&
       claimNetRaw !== '' && Number.isFinite(claimNet) &&
       claimNet >= 0 && claimNet <= 500;
     if (isNextcareDentalExempt) {
