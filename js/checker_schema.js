@@ -100,6 +100,13 @@
         const DAMAN_RECEIVER_IDS = new Set(['D004', 'A001']);
         const DAMAN_BASIC_RECEIVER_ID = 'D004';
         const THIQA_RECEIVER_ID = 'D001';
+        // These therapy services became Cash-only for Thiqa and Daman
+        // encounters on/after 01-Dec-2026.
+        const CASH_ONLY_THERAPY_CODES_FROM_DEC_2026 = new Set([
+            '97012', '97014', '97016', '97018', '97022', '97024', '97026'
+        ]);
+        const CASH_ONLY_THERAPY_RECEIVERS = new Set(['D001', 'A001', 'D004']);
+
         const POSSIBLE_MINOR_BIRTH_YEAR_MIN = 2008;
         const ADULT_BMI_Z68_39_NORMALIZED = 'Z6839';
         const VITAMIN_D_82306_PRICED_RECEIVER_IDS = new Set(['D001', 'A001']);
@@ -570,6 +577,20 @@
             const date = new Date(Date.UTC(year, month - 1, day, hour, minute));
             if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
             return { raw, dateKey: `${String(year).padStart(4, '0')}-` + `${String(month).padStart(2, '0')}-` + `${String(day).padStart(2, '0')}`, timestamp: date.getTime() };
+        }
+
+        function getDec2026CashOnlyTherapyRemarks(receiverID, payerID, start, end, codes) {
+            const normalizedReceiver = String(receiverID || '').trim().toUpperCase();
+            const normalizedPayer = String(payerID || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!CASH_ONLY_THERAPY_RECEIVERS.has(normalizedReceiver) ||
+                ['CASH', 'SELF', 'SELFPAY'].includes(normalizedPayer)) return [];
+
+            const encounterDate = parseEncounterDateTime(start) || (!start && parseEncounterDateTime(end));
+            if (!encounterDate || encounterDate.dateKey < '2026-12-01') return [];
+
+            return Array.from(new Set(Array.from(codes || []).map(code => String(code || '').trim().toUpperCase())))
+                .filter(code => CASH_ONLY_THERAPY_CODES_FROM_DEC_2026.has(code))
+                .map(code => `${code} is excluded starting from Dec 1, 2026.`);
         }
 
         function safeTextByTag(parent, tagName) {
@@ -1680,6 +1701,12 @@
                 }
 
                 const activities = claim.getElementsByTagName('Activity');
+                invalidFields.push(...getDec2026CashOnlyTherapyRemarks(
+                    receiverID, payerID,
+                    encounter ? text('Start', encounter) : '',
+                    encounter ? text('End', encounter) : '',
+                    Array.from(activities).map(activity => text('Code', activity))
+                ));
                 const invalidQuantityCodes = [];
                 const excessiveDecimalQuantityCodes = new Set();
                 const normalizedReceiverID = String(receiverID || '').trim().toUpperCase();
@@ -1991,7 +2018,7 @@
         window.exportErrorsToXLSX = exportErrorsToXLSX;
         window.NOT_MERGED_RECEIVER_IDS = Array.from(NOT_MERGED_RECEIVER_IDS);
         window._schemaNotMergedUtils = { CLAIM_NOT_MERGED, parseEncounterDateTime, buildNotMergedRemarksFromContexts };
-        window._schemaTestApi = { validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules,
+        window._schemaTestApi = { getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules,
             applyTariffOccurrenceLimits, loadPregnancyDiagnosisData, checkPregnancyDiagnosisTrimesterConsistency,
             getPossibleBirthYearFromEmiratesID, getPossibleAgeRangeFromBirthYear, checkPotentialAgeDiagnosisRules,
             normalizeDiagnosisCode, validateDiagnosisCodeValue
