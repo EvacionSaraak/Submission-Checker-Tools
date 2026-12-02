@@ -742,14 +742,33 @@
     return findings;
   }
 
+  // Cash-only physiotherapy modalities effective 01-Dec-2026 for
+  // Thiqa (D001) and Daman Enhanced/Basic (A001/D004).
+  const DEC_2026_CASH_ONLY_CODES = new Set([
+    '97012', '97014', '97016', '97018', '97022', '97024', '97026'
+  ]);
+  const DEC_2026_INSURED_RECEIVERS = new Set(['D001', 'A001', 'D004']);
+
   function validateActivityCoverageRules(context, rules) {
     const findings = [];
     const coverage = (rules && rules.activityCoverageExclusions) || {};
     const blockedByReceiver = new Set(((coverage[context.receiverID] || [])).map(normalizeActivityCode));
     const insuredOnlyBlocked = new Set((((rules && rules.coverageExclusions && rules.coverageExclusions.insuredOnlyBlockedCodes) || [])).map(normalizeActivityCode));
     const isInsured = !!context.claimPayerID && !['CASH', 'SELF', 'SELFPAY'].includes(normalizeLoose(context.claimPayerID));
+    const onOrAfterCashOnlyCutoff = DEC_2026_INSURED_RECEIVERS.has(normalizeLoose(context.receiverID)) &&
+      isInsured && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(context.serviceDate || '')) &&
+      context.serviceDate >= '2026-12-01';
 
     (context.activities || []).forEach(activity => {
+      if (onOrAfterCashOnlyCutoff && DEC_2026_CASH_ONLY_CODES.has(normalizeActivityCode(activity.code))) {
+        findings.push(makeFinding({
+          ruleId: 'MED_ACTIVITY_DEC2026_CASH_ONLY',
+          code: activity.code,
+          activityID: activity.id,
+          remark: `${normalizeActivityCode(activity.code)} is excluded starting from Dec 1, 2026.`,
+          context
+        }));
+      }
       if (blockedByReceiver.has(activity.normalizedCode)) {
         findings.push(makeFinding({
           ruleId: 'MED_ACTIVITY_EXCLUSION',
