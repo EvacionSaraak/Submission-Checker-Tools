@@ -2413,10 +2413,21 @@ async function handleRun(options = {}) {
       row._clinicianSpecialty = String(row._clinicianSpecialty || clinicianSpecialtyMap.get(clinicianLicense) || '').trim();
 
       if (row._claimNetZeroBypass) {
-        row.findings = [];
-        row.status = 'Valid';
-        row.isValid = true;
-        row.Remarks = '';
+        // Cash-only CPT exclusions remain invalid even if Claim Net is zero.
+        // Leave all other zero-Net pricing exemptions unchanged.
+        const datedCashOnlyFindings = isMedicalMode && medicalShared && medicalRules
+          ? (businessFindingsByRowKey.get(findingKey(row.ClaimID, row.ActivityID)) || [])
+              .filter(finding => finding.ruleId === 'MED_ACTIVITY_DEC2026_CASH_ONLY')
+          : [];
+        if (datedCashOnlyFindings.length) {
+          row.findings = medicalShared.mergeFindingsBySeverity(datedCashOnlyFindings);
+          medicalShared.applyFinalStatus(row);
+        } else {
+          row.findings = [];
+          row.status = 'Valid';
+          row.isValid = true;
+          row.Remarks = '';
+        }
         return;
       }
 
