@@ -756,7 +756,8 @@
     const insuredOnlyBlocked = new Set((((rules && rules.coverageExclusions && rules.coverageExclusions.insuredOnlyBlockedCodes) || [])).map(normalizeActivityCode));
     const isInsured = !!context.claimPayerID && !['CASH', 'SELF', 'SELFPAY'].includes(normalizeLoose(context.claimPayerID));
     const onOrAfterCashOnlyCutoff = DEC_2026_INSURED_RECEIVERS.has(normalizeLoose(context.receiverID)) &&
-      isInsured && /^\d{4}-\d{2}-\d{2}$/.test(String(context.serviceDate || '')) &&
+      !['CASH', 'SELF', 'SELFPAY'].includes(normalizeLoose(context.claimPayerID)) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(context.serviceDate || '')) &&
       context.serviceDate >= '2026-12-01';
 
     (context.activities || []).forEach(activity => {
