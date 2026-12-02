@@ -628,6 +628,72 @@ await run('Fixed quantity rules enforce infusion qty=1', () => {
   assert(findings.some(f => f.ruleId === 'MED_FIXED_QTY'), 'Expected fixed quantity finding for 96360');
 });
 
+await run('Dec 1 2026: seven therapy CPTs require Cash for Thiqa and both Daman plans', () => {
+  const excludedCodes = ['97012', '97014', '97016', '97018', '97022', '97024', '97026'];
+  const receivers = ['D001', 'A001', 'D004', 'HAAD', 'C002'];
+  const dates = [
+    ['30/11/2026 23:59', false],
+    ['01/12/2026 00:00', true],
+    ['02/12/2026 09:00', true],
+    ['01/01/2027 00:00', true]
+  ];
+  for (const code of excludedCodes) {
+    const requiredRemark = code + ' is excluded starting from Dec 1, 2026.';
+    for (const receiverID of receivers) {
+      const applicableReceiver = ['D001', 'A001', 'D004'].includes(receiverID);
+      const payerID = receiverID === 'D001' ? 'E001' : 'A001';
+      for (const [encounterStart, afterCutoff] of dates) {
+        const shouldExclude = applicableReceiver && afterCutoff;
+        const schemaRemarks = schemaApi.getDec2026CashOnlyTherapyRemarks(
+          receiverID, payerID, encounterStart, '', [code]
+        );
+        assert(schemaRemarks.length === (shouldExclude ? 1 : 0),
+          'Schema CPT exclusion scope: ' + code + ' / ' + receiverID + ' / ' + encounterStart);
+        if (shouldExclude) assert(schemaRemarks[0] === requiredRemark,
+          'Schema remark must match the requested text exactly for ' + code);
+
+        const findings = medicalShared.validateActivityCoverageRules(makeMedicalContext({
+          receiverID, claimPayerID: payerID,
+          serviceDate: medicalShared.parseEncounterDateTime(encounterStart).dateKey,
+          activities: [{ id: 'A1', code, normalizedCode: code, net: 20 }]
+        }), {});
+        const targeted = findings.filter(finding => finding.ruleId === 'MED_ACTIVITY_DEC2026_CASH_ONLY');
+        assert(targeted.length === (shouldExclude ? 1 : 0),
+          'Medical CPT exclusion scope: ' + code + ' / ' + receiverID + ' / ' + encounterStart);
+        if (shouldExclude) {
+          assert(targeted[0].status === 'Invalid' && targeted[0].remark === requiredRemark,
+            'Medical rule must report Invalid with exact text for ' + code);
+        }
+      }
+    }
+  }
+});
+
+await run('Dec 2026 therapy CPT exclusion leaves Cash and unrelated codes unchanged', () => {
+  for (const payerID of ['CASH', 'SELF', 'SELFPAY']) {
+    assert(schemaApi.getDec2026CashOnlyTherapyRemarks('D001', payerID, '01/12/2026 09:00', '', ['97012']).length === 0,
+      'Cash payer must be exempt in Schema Checker');
+    assert(!medicalShared.validateActivityCoverageRules(makeMedicalContext({
+      receiverID: 'D001', claimPayerID: payerID, serviceDate: '2026-12-01',
+      activities: [{ id: 'A1', code: '97012', normalizedCode: '97012' }]
+    }), {}).some(finding => finding.ruleId === 'MED_ACTIVITY_DEC2026_CASH_ONLY'),
+    'Cash payer must be exempt in Medical Pricing');
+  }
+  assert(schemaApi.getDec2026CashOnlyTherapyRemarks(
+    'D001', 'E001', '01/12/2026 10:00', '', ['97012', '97012']
+  ).length === 1, 'Repeated activity code should produce one Schema remark');
+  assert(schemaApi.getDec2026CashOnlyTherapyRemarks(
+    'D001', 'E001', '01/12/2026 10:00', '', ['97032', '97110']
+  ).length === 0, 'Other therapy codes remain unaffected');
+  assert(schemaApi.getDec2026CashOnlyTherapyRemarks(
+    'D001', 'E001', '', '', ['97012']
+  ).length === 0, 'Missing encounter date must not be interpreted as after the cutoff');
+  assert(medicalShared.validateActivityCoverageRules(makeMedicalContext({
+    receiverID: 'D004', claimPayerID: 'A001', serviceDate: '2026-12-01',
+    activities: [{ id: 'A1', code: '97032', normalizedCode: '97032' }]
+  }), {}).length === 0, 'Unrelated therapy CPT must have no cash-only findings');
+});
+
 await run('Activity and diagnosis exclusions stay separated', () => {
   const ctx = makeMedicalContext({
     receiverID: 'D004',
