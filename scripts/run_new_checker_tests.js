@@ -2832,6 +2832,69 @@ await run('Nextcare Dental exemption never runs in Medical mode or other receive
   }
 });
 
+await run('Dental tooth number entered as missing authorization ID gets specific error', () => {
+  for (const authID of ['1', '9', '15', '24', '32']) {
+    const result = authTestApi.validateActivity(
+      makeAuthorizationActivity(authID, '23324'), authReportMap,
+      'C1', 'MEMBER-MINE', '5', { receiverID: 'D001', claimTypeMode: 'DENTAL' }
+    );
+    assert(result.remarks.includes('Tooth Number was used as Authorization Code'),
+      'Universal tooth number ' + authID + ' should get specific authorization error');
+    assert(!result.remarks.some(remark => remark.includes('has no authorization for')),
+      'Tooth number ' + authID + ' should not also get generic missing-authorization error');
+  }
+  for (const authID of ['0', '33', '100', '015', 'NO-SUCH-AUTH']) {
+    const result = authTestApi.validateActivity(
+      makeAuthorizationActivity(authID, '23324'), authReportMap,
+      'C1', 'MEMBER-MINE', '5', { receiverID: 'D001', claimTypeMode: 'DENTAL' }
+    );
+    assert(result.remarks.includes(authID + ' has no authorization for 23324.'),
+      'Other authorization ID ' + authID + ' must keep existing wording');
+  }
+});
+
+await run('Dental tooth-number error must not replace real approvals or Medical errors', () => {
+  for (const [claimType, mode] of [['3', 'MEDICAL'], ['5', 'MEDICAL']]) {
+    const result = authTestApi.validateActivity(
+      makeAuthorizationActivity('15', '23324'), authReportMap,
+      'C1', 'MEMBER-MINE', claimType, { receiverID: 'D001', claimTypeMode: mode }
+    );
+    assert(result.remarks.includes('15 has no authorization for 23324.'),
+      'Medical authorization should retain the missing-authorization message');
+  }
+  const matching = authTestApi.mapXLSXData([
+    makeAuthorizationReportRow('15', 'MEMBER-MINE', '23324')
+  ]);
+  const matched = authTestApi.validateActivity(
+    makeAuthorizationActivity('15', '23324'), matching,
+    'C1', 'MEMBER-MINE', '5', { receiverID: 'D001', claimTypeMode: 'DENTAL' }
+  );
+  assert(!matched.remarks.some(remark => /Tooth Number was used as Authorization Code|has no authorization for/.test(remark)),
+    'Valid short numeric authorization IDs must still be recognized');
+
+  const wrongCode = authTestApi.validateActivity(
+    makeAuthorizationActivity('15', '23324'),
+    authTestApi.mapXLSXData([makeAuthorizationReportRow('15', 'MEMBER-MINE', '01901')]),
+    'C1', 'MEMBER-MINE', '5', { receiverID: 'D001', claimTypeMode: 'DENTAL' }
+  );
+  assert(wrongCode.remarks.includes('15 has no authorization for 23324.'),
+    'An existing approval for the wrong CPT should retain the generic code error');
+
+  const foreign = authTestApi.validateActivity(
+    makeAuthorizationActivity('15', '23324'),
+    authTestApi.mapXLSXData([makeAuthorizationReportRow('15', 'MEMBER-OTHER', '23324')]),
+    'C1', 'MEMBER-MINE', '5', { receiverID: 'D001', claimTypeMode: 'DENTAL' }
+  );
+  assert(foreign.remarks.some(remark => remark.includes('does not belong to MEMBER-MINE')),
+    'An existing short ID belonging to another member must retain ownership validation');
+  assert(!foreign.remarks.includes('Tooth Number was used as Authorization Code'),
+    'Existing authorization IDs must not be identified as tooth numbers');
+
+  const nextcare = checkNextcareDentalClaim({ net: '450', authorizationIds: ['15'] });
+  assert(nextcare[0].remarks.includes('Tooth Number was used as Authorization Code'),
+    'Nextcare Dental below AED 500 must still validate a supplied tooth-number auth ID');
+});
+
 if (process.exitCode) {
   process.exit(process.exitCode);
 }
