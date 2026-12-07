@@ -1034,7 +1034,18 @@ function validateActivity(activityEl, xlsxMap, claimId, memberId, claimType = ''
         remarks.push(`${authID} has no authorization for ${code}.`);
         break;
       case 'auth_not_found':
-        remarks.push(`${authID} has no authorization for ${code}.`);
+        // Universal tooth numbers 1-32 mistakenly entered as authorization
+        // IDs are identified only in Dental mode, and only when the approval
+        // report contains no authorization with that ID.
+        if (
+          !isMedicalClaim &&
+          String(options.claimTypeMode || '').trim().toUpperCase() !== 'MEDICAL' &&
+          /^(?:[1-9]|[12][0-9]|3[0-2])$/.test(authID)
+        ) {
+          remarks.push('Tooth Number was used as Authorization Code');
+        } else {
+          remarks.push(`${authID} has no authorization for ${code}.`);
+        }
         break;
       default:
         remarks.push(`Authorization required for ${code}.`);
@@ -1231,6 +1242,7 @@ function validateClaims(xmlDoc, xlsxData, receiverID = '', options = {}) {
       payerID,
       claimNet,
       isMaternity,
+      claimTypeMode: options.claimTypeMode || '',
       eligibilityIndex: options.eligibilityIndex || null
     })));
 
