@@ -579,8 +579,8 @@
             return { raw, dateKey: `${String(year).padStart(4, '0')}-` + `${String(month).padStart(2, '0')}-` + `${String(day).padStart(2, '0')}`, timestamp: date.getTime() };
         }
 
-        // Billing windows must be operating-room timestamps, NOT the overall
-        // inpatient Encounter.Start/End (which can span several days).
+        // Inpatient OR coding duration is taken from the overall Encounter.Start
+        // and Encounter.End as supplied by the claim XML (including overnight stays).
         function calculateOperatingRoomServiceUnits(start, end) {
             const parse = value => {
                 const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(value || '').trim());
@@ -614,9 +614,7 @@
             const rows = Array.from(activities || []).map(activity => ({
                 code: String(text('Code', activity) || '').trim().toUpperCase(),
                 type: String(text('Type', activity) || '').trim(),
-                qty: Number(text('Quantity', activity) || 0),
-                start: getDirectChildText(activity, 'Start'),
-                end: getDirectChildText(activity, 'End')
+                qty: Number(text('Quantity', activity) || 0)
             }));
             rows.forEach(row => {
                 if (INPATIENT_OPERATING_ROOM_SERVICE_CODES.has(row.code) && row.type !== '8') {
@@ -636,17 +634,26 @@
                 invalidFields.push('Service Code 20-03 requires Service Code 20-02 in the same inpatient claim.');
             }
 
-            // Activity.End is not part of all Claim.Submission XML variants.
-            // Validate quantities only if the OR-coded activity explicitly
-            // contains its own Start and End; never substitute admission time.
-            const timedFirstHour = firstHour.find(row => row.start && row.end);
-            if (!timedFirstHour) return false;
-            const expected = calculateOperatingRoomServiceUnits(timedFirstHour.start, timedFirstHour.end);
+            // Operating-room quantities are evaluated only when the claim has
+            // a 20-01/20-02/20-03 charge. Do not invent an OR charge for an
+            // inpatient admission without one.
+            const hasORBilling = rows.some(row => ['20-01', '20-02', '20-03'].includes(row.code));
+            if (!hasORBilling) return false;
+
+            // Use the encounter window, not Activity.Start or Activity.End.
+            // Schema validation already detects missing encounter timestamps.
+            const encounterStart = String(options.encounterStart || '').trim();
+            const encounterEnd = String(options.encounterEnd || '').trim();
+            if (!encounterStart || !encounterEnd) return false;
+            const expected = calculateOperatingRoomServiceUnits(encounterStart, encounterEnd);
             if (!expected) {
-                invalidFields.push('Operating Room activity has an invalid Start/End time.');
+                invalidFields.push('Operating Room service validation requires a valid inpatient Encounter.Start and Encounter.End.');
                 return false;
             }
             if (expected.review) {
+                if (additional.length) {
+                    invalidFields.push('Service Code 20-03 cannot be used for an encounter under 31 minutes.');
+                }
                 remarks.push('Operating Room duration is under 31 minutes. Confirm whether 20-01 or 20-02 applies.');
                 return true;
             }
@@ -1881,7 +1888,9 @@
                     claimPayerID: payerID
                 });
                 if (validateInpatientServiceAndDRGTypes(activities, text, invalidFields, remarks, {
-                    isMedicalClaim, encounterType
+                    isMedicalClaim, encounterType,
+                    encounterStart: encounter ? text('Start', encounter) : '',
+                    encounterEnd: encounter ? text('End', encounter) : ''
                 })) isUnknown = true;
                 validateMedicalOrderingConsistency(activities, text, invalidFields, { isMedicalClaim });
                 const contract = claim.getElementsByTagName('Contract')[0];
@@ -1895,7 +1904,8 @@
 
                 // -----------------------------------------------------------------
                 // ADOC 2027 FRAMEWORK
-                // Activates by encounter date on/after 01-Jan-2027.
+                // Only -AD-suffixed Claim IDs are ADOC; the existing effective
+                // date of 01-Jan-2027 still governs the framework.
                 // The shared module currently enforces only objective v1.4 rules:
                 //   * ADOC class codes use Activity Type 11.
                 //   * ADOC code shape is Pxx/Cxx/Sxx/Dxx.
