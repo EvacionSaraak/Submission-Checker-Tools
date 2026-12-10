@@ -654,16 +654,16 @@
                 if (additional.length) {
                     invalidFields.push('Service Code 20-03 cannot be used for an encounter under 31 minutes.');
                 }
-                remarks.push('Operating Room duration is under 31 minutes. Confirm whether 20-01 or 20-02 applies.');
+                remarks.push('Inpatient encounter duration is under 31 minutes. Confirm whether 20-01 or 20-02 applies.');
                 return true;
             }
             const firstHourQuantity = firstHour.reduce((sum, row) => sum + row.qty, 0);
             const additionalQuantity = additional.reduce((sum, row) => sum + row.qty, 0);
             if (firstHourQuantity !== expected.firstHour) {
-                invalidFields.push('Service Code 20-02 quantity must be ' + expected.firstHour + ' for the recorded Operating Room duration.');
+                invalidFields.push('Service Code 20-02 quantity must be ' + expected.firstHour + ' for the recorded inpatient encounter duration.');
             }
             if (additionalQuantity !== expected.additionalHalfHours) {
-                invalidFields.push('Service Code 20-03 quantity must be ' + expected.additionalHalfHours + ' for the recorded Operating Room duration.');
+                invalidFields.push('Service Code 20-03 quantity must be ' + expected.additionalHalfHours + ' for the recorded inpatient encounter duration.');
             }
             return false;
         }
