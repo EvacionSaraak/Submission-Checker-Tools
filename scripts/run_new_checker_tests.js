@@ -2018,11 +2018,14 @@ function makeInpatientServiceActivity(code, type, quantity = '1', start = '', en
   if (end) children.push({ nodeName: 'End', textContent: end });
   return { fields: obj, children };
 }
-function checkInpatientServiceActivities(activities, { isMedicalClaim = true, encounterType = '3' } = {}) {
+function checkInpatientServiceActivities(activities, {
+  isMedicalClaim = true, encounterType = '3', encounterStart = '', encounterEnd = ''
+} = {}) {
   const invalidFields = [], remarks = [];
   const getText = (tag, activity) => activity.fields[tag] || '';
   const unknown = schemaApi.validateInpatientServiceAndDRGTypes(
-    activities, getText, invalidFields, remarks, { isMedicalClaim, encounterType }
+    activities, getText, invalidFields, remarks,
+    { isMedicalClaim, encounterType, encounterStart, encounterEnd }
   );
   return { invalidFields, remarks, unknown };
 }
@@ -2070,7 +2073,7 @@ await run('Inpatient OR service code types and 20-03 dependency', () => {
     makeInpatientServiceActivity('20-03', '8')
   ]);
   assert(paired.invalidFields.length === 0,
-    'Without OR start/end, paired codes should not be rejected by admission-duration calculations');
+    'Missing encounter timestamps should not calculate OR duration in isolation');
   const outpatient = checkInpatientServiceActivities([makeInpatientServiceActivity('20-03', '3')], { encounterType: '1' });
   assert(outpatient.invalidFields.length === 0, 'Inpatient-only rules must not run for outpatient');
   const dental = checkInpatientServiceActivities([makeInpatientServiceActivity('20-03', '3')], { isMedicalClaim: false });
@@ -2078,26 +2081,47 @@ await run('Inpatient OR service code types and 20-03 dependency', () => {
   const inpatientER = checkInpatientServiceActivities([makeInpatientServiceActivity('20-03', '3')], { encounterType: '4' });
   assert(inpatientER.invalidFields.length > 0, 'Inpatient with emergency room is also in scope');
 });
-await run('When explicit OR Activity.Start and Activity.End exist, validate first hour and additional units', () => {
-  const start = '01/12/2026 09:00:00', end = '01/12/2026 10:45:01';
+await run('Inpatient OR quantities use Encounter.Start/End, not Activity.Start/End', () => {
+  const encounterStart = '01/12/2026 09:00:00';
+  const encounterEnd = '01/12/2026 10:45:01';
+  const options = { encounterStart, encounterEnd };
   const correct = checkInpatientServiceActivities([
-    makeInpatientServiceActivity('20-02', '8', '1', start, end),
+    makeInpatientServiceActivity('20-02', '8', '1', '01/12/2026 00:01', '01/12/2026 00:20'),
     makeInpatientServiceActivity('20-03', '8', '2')
-  ]);
+  ], options);
   assert(correct.invalidFields.length === 0,
-    'A 105-minute-plus OR window with 20-02 x1 and 20-03 x2 must pass');
+    'Encounter time of 105m1s should allow 20-02 x1 and 20-03 x2 even when activity time differs');
   const wrong = checkInpatientServiceActivities([
-    makeInpatientServiceActivity('20-02', '8', '1', start, end),
+    makeInpatientServiceActivity('20-02', '8', '1'),
     makeInpatientServiceActivity('20-03', '8', '1')
-  ]);
+  ], options);
   assert(wrong.invalidFields.some(message => message.includes('20-03 quantity must be 2')),
-    'Missing second half-hour quantity must be reported');
+    '20-03 wrong quantity must be caught using Encounter.Start/End');
+  const missingExtra = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-02', '8', '1')
+  ], options);
+  assert(missingExtra.invalidFields.some(message => message.includes('20-03 quantity must be 2')),
+    '20-03 missing entirely must be reported when expected quantity is 2');
+  const missingFirst = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-01', '8', '1')
+  ], options);
+  assert(missingFirst.invalidFields.some(message => message.includes('20-02 quantity must be 1')),
+    '20-01 alone cannot replace 20-02 for 105-minute encounter');
   const review = checkInpatientServiceActivities([
-    makeInpatientServiceActivity('20-01', '8', '1'),
-    makeInpatientServiceActivity('20-02', '8', '1', start, '01/12/2026 09:30:00')
-  ]);
+    makeInpatientServiceActivity('20-01', '8', '1')
+  ], { encounterStart, encounterEnd: '01/12/2026 09:30:00' });
   assert(review.unknown === true && review.remarks.some(message => message.includes('under 31 minutes')),
-    'Under-31-minute OR case needs manual selection between minor and first-hour codes');
+    'Under-31-minute OR case needs manual selection between 20-01 and 20-02');
+  const noOR = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-05', '8', '1')
+  ], options);
+  assert(noOR.invalidFields.length === 0,
+    'A delivery-room charge alone should not automatically require 20-02 or 20-03');
+  const noEncounter = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-02', '8', '1', encounterStart, encounterEnd)
+  ]);
+  assert(noEncounter.invalidFields.length === 0,
+    'Activity timestamps must not substitute for missing Encounter times');
 });
 await run('Inpatient six-digit IR-DRG is Type 9, but drug types remain independent', () => {
   const drg = checkInpatientServiceActivities([makeInpatientServiceActivity('014142', '3')]);
