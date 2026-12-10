@@ -579,6 +579,88 @@
             return { raw, dateKey: `${String(year).padStart(4, '0')}-` + `${String(month).padStart(2, '0')}-` + `${String(day).padStart(2, '0')}`, timestamp: date.getTime() };
         }
 
+        // Billing windows must be operating-room timestamps, NOT the overall
+        // inpatient Encounter.Start/End (which can span several days).
+        function calculateOperatingRoomServiceUnits(start, end) {
+            const parse = value => {
+                const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(value || '').trim());
+                if (!match) return null;
+                const [, dayRaw, monthRaw, yearRaw, hourRaw, minuteRaw, secondRaw] = match;
+                const day = Number(dayRaw), month = Number(monthRaw), year = Number(yearRaw);
+                const hour = Number(hourRaw), minute = Number(minuteRaw), second = Number(secondRaw || 0);
+                const time = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+                if (time.getUTCFullYear() !== year || time.getUTCMonth() !== month - 1 ||
+                    time.getUTCDate() !== day || time.getUTCHours() !== hour ||
+                    time.getUTCMinutes() !== minute || time.getUTCSeconds() !== second) return null;
+                return time.getTime();
+            };
+            const begin = parse(start), finish = parse(end);
+            if (begin === null || finish === null || finish < begin) return null;
+            const minutes = (finish - begin) / 60000;
+            if (minutes < 31) return { minutes, review: true, firstHour: null, additionalHalfHours: null };
+            if (minutes < 76) return { minutes, review: false, firstHour: 1, additionalHalfHours: 0 };
+            // Exact original Excel behavior: round a 30-minute block up ONLY
+            // when its fractional part is strictly greater than 0.5.
+            const blocks = minutes / 30;
+            const roundedBlocks = Math.floor(blocks) + (blocks % 1 > 0.5 ? 1 : 0);
+            return { minutes, review: false, firstHour: 1, additionalHalfHours: Math.max(0, roundedBlocks - 2) };
+        }
+
+        const INPATIENT_OPERATING_ROOM_SERVICE_CODES = new Set([
+            '20', '20-01', '20-02', '20-03', '20-04', '20-05'
+        ]);
+        function validateInpatientServiceAndDRGTypes(activities, text, invalidFields, remarks, options = {}) {
+            if (!options.isMedicalClaim || !['3', '4'].includes(String(options.encounterType || '').trim())) return false;
+            const rows = Array.from(activities || []).map(activity => ({
+                code: String(text('Code', activity) || '').trim().toUpperCase(),
+                type: String(text('Type', activity) || '').trim(),
+                qty: Number(text('Quantity', activity) || 0),
+                start: getDirectChildText(activity, 'Start'),
+                end: getDirectChildText(activity, 'End')
+            }));
+            rows.forEach(row => {
+                if (INPATIENT_OPERATING_ROOM_SERVICE_CODES.has(row.code) && row.type !== '8') {
+                    invalidFields.push('Service Code ' + row.code + ' must have Activity Type 8 but found Type ' + (row.type || '(missing)') + '.');
+                }
+                // The standard IR-DRG code identifies MDC, group and severity
+                // in six/seven digits. Shorter numeric codes overlap other code
+                // sets and cannot be safely classified without a DRG catalogue.
+                // Do not interpret branded/generic drug activities as IR-DRGs.
+                if (/^\d{6,7}$/.test(row.code) && !['5', '10'].includes(row.type) && row.type !== '9') {
+                    invalidFields.push('IR-DRG code ' + row.code + ' must have Activity Type 9 but found Type ' + (row.type || '(missing)') + '.');
+                }
+            });
+            const firstHour = rows.filter(row => row.code === '20-02');
+            const additional = rows.filter(row => row.code === '20-03');
+            if (additional.length && !firstHour.length) {
+                invalidFields.push('Service Code 20-03 requires Service Code 20-02 in the same inpatient claim.');
+            }
+
+            // Activity.End is not part of all Claim.Submission XML variants.
+            // Validate quantities only if the OR-coded activity explicitly
+            // contains its own Start and End; never substitute admission time.
+            const timedFirstHour = firstHour.find(row => row.start && row.end);
+            if (!timedFirstHour) return false;
+            const expected = calculateOperatingRoomServiceUnits(timedFirstHour.start, timedFirstHour.end);
+            if (!expected) {
+                invalidFields.push('Operating Room activity has an invalid Start/End time.');
+                return false;
+            }
+            if (expected.review) {
+                remarks.push('Operating Room duration is under 31 minutes. Confirm whether 20-01 or 20-02 applies.');
+                return true;
+            }
+            const firstHourQuantity = firstHour.reduce((sum, row) => sum + row.qty, 0);
+            const additionalQuantity = additional.reduce((sum, row) => sum + row.qty, 0);
+            if (firstHourQuantity !== expected.firstHour) {
+                invalidFields.push('Service Code 20-02 quantity must be ' + expected.firstHour + ' for the recorded Operating Room duration.');
+            }
+            if (additionalQuantity !== expected.additionalHalfHours) {
+                invalidFields.push('Service Code 20-03 quantity must be ' + expected.additionalHalfHours + ' for the recorded Operating Room duration.');
+            }
+            return false;
+        }
+
         function getDec2026CashOnlyTherapyRemarks(receiverID, payerID, start, end, codes) {
             const normalizedReceiver = String(receiverID || '').trim().toUpperCase();
             const normalizedPayer = String(payerID || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1798,6 +1880,9 @@
                     receiverID,
                     claimPayerID: payerID
                 });
+                if (validateInpatientServiceAndDRGTypes(activities, text, invalidFields, remarks, {
+                    isMedicalClaim, encounterType
+                })) isUnknown = true;
                 validateMedicalOrderingConsistency(activities, text, invalidFields, { isMedicalClaim });
                 const contract = claim.getElementsByTagName('Contract')[0];
                 const packageName = contract ? text('PackageName', contract) : '';
@@ -2018,7 +2103,7 @@
         window.exportErrorsToXLSX = exportErrorsToXLSX;
         window.NOT_MERGED_RECEIVER_IDS = Array.from(NOT_MERGED_RECEIVER_IDS);
         window._schemaNotMergedUtils = { CLAIM_NOT_MERGED, parseEncounterDateTime, buildNotMergedRemarksFromContexts };
-        window._schemaTestApi = { getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules,
+        window._schemaTestApi = { calculateOperatingRoomServiceUnits, validateInpatientServiceAndDRGTypes, getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules,
             applyTariffOccurrenceLimits, loadPregnancyDiagnosisData, checkPregnancyDiagnosisTrimesterConsistency,
             getPossibleBirthYearFromEmiratesID, getPossibleAgeRangeFromBirthYear, checkPotentialAgeDiagnosisRules,
             normalizeDiagnosisCode, validateDiagnosisCodeValue
