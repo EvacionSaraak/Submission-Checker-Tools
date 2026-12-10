@@ -122,6 +122,12 @@
     return claim?.getElementsByTagName?.('Encounter')?.[0] || null;
   }
 
+  // Claim ID suffix is the sole ADOC claim identifier. An ADOC-shaped
+  // Activity.Code or Activity.Type 11 does not make another claim ADOC.
+  function hasAdocClaimSuffix(claim) {
+    return /-AD$/i.test(normalize(directText(claim, 'ID')));
+  }
+
   function getEncounterDateKey(claim) {
     const encounter = getEncounter(claim);
     return parseDateKey(
@@ -181,11 +187,17 @@
   }
 
   function getScopeDecision(claim, options = {}) {
+    const adocClaim = hasAdocClaimSuffix(claim);
     const effective = isEffectiveForClaim(claim);
     const mode = getClaimMode(options);
     const selfPay = isSelfPayClaim(claim, options);
     const encounterType = normalize(directText(getEncounter(claim), 'Type'));
 
+    if (!adocClaim) {
+      return { active: false, applicable: false, reason: 'no-adoc-claim-suffix', encounterType };
+    }
+
+    // Preserve the existing 01-Jan-2027 ADOC validation effective date.
     if (!effective) {
       return { active: false, applicable: false, reason: 'before-effective-date', encounterType };
     }
@@ -333,6 +345,7 @@
     DOH_PENDING,
     parseDateKey,
     getEncounterDateKey,
+    hasAdocClaimSuffix,
     isEffectiveForClaim,
     isSelfPayClaim,
     getActivityInfo,
