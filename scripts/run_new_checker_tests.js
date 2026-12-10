@@ -2010,6 +2010,109 @@ await run('Schema: validateMedicalOrderingConsistency is defined at correct scop
     'Expected validateMedicalOrderingConsistency to be accessible via the test API');
 });
 
+
+function makeInpatientServiceActivity(code, type, quantity = '1', start = '', end = '') {
+  const obj = { Code: code, Type: type, Quantity: quantity };
+  const children = [];
+  if (start) children.push({ nodeName: 'Start', textContent: start });
+  if (end) children.push({ nodeName: 'End', textContent: end });
+  return { fields: obj, children };
+}
+function checkInpatientServiceActivities(activities, { isMedicalClaim = true, encounterType = '3' } = {}) {
+  const invalidFields = [], remarks = [];
+  const getText = (tag, activity) => activity.fields[tag] || '';
+  const unknown = schemaApi.validateInpatientServiceAndDRGTypes(
+    activities, getText, invalidFields, remarks, { isMedicalClaim, encounterType }
+  );
+  return { invalidFields, remarks, unknown };
+}
+await run('Inpatient OR duration rounding exactly matches the supplied Excel formula', () => {
+  const start = '01/12/2026 09:00:00';
+  const samples = [
+    ['01/12/2026 09:30:00', true, null],
+    ['01/12/2026 09:30:30', true, null],
+    ['01/12/2026 09:31:00', false, 0],
+    ['01/12/2026 10:15:59', false, 0],
+    ['01/12/2026 10:16:00', false, 1],
+    ['01/12/2026 10:30:00', false, 1],
+    ['01/12/2026 10:45:00', false, 1],
+    ['01/12/2026 10:45:01', false, 2],
+    ['01/12/2026 11:00:00', false, 2],
+    ['01/12/2026 11:15:00', false, 2],
+    ['01/12/2026 11:15:01', false, 3]
+  ];
+  for (const [end, review, additional] of samples) {
+    const actual = schemaApi.calculateOperatingRoomServiceUnits(start, end);
+    assert(actual && actual.review === review && actual.additionalHalfHours === additional,
+      'OR duration/' + end + ': expected review=' + review + ', 20-03=' + additional);
+  }
+  assert(schemaApi.calculateOperatingRoomServiceUnits('', start) === null, 'Missing OR start must not calculate');
+  assert(schemaApi.calculateOperatingRoomServiceUnits(start, '') === null, 'Missing OR end must not calculate');
+  assert(schemaApi.calculateOperatingRoomServiceUnits(start, '01/12/2026 08:59') === null, 'Backward OR time must not calculate');
+  assert(schemaApi.calculateOperatingRoomServiceUnits('31/02/2026 09:00', start) === null, 'Invalid date must not calculate');
+  assert(schemaApi.calculateOperatingRoomServiceUnits('01/12/2026 23:45', '02/12/2026 01:01').additionalHalfHours === 1,
+    'The OR duration formula must support crossing midnight');
+});
+await run('Inpatient OR service code types and 20-03 dependency', () => {
+  for (const code of ['20', '20-01', '20-02', '20-03', '20-04', '20-05']) {
+    const invalid = checkInpatientServiceActivities([makeInpatientServiceActivity(code, '3')]);
+    assert(invalid.invalidFields.some(message => message.includes(code + ' must have Activity Type 8')),
+      'Service code ' + code + ' requires Activity Type 8');
+    const valid = checkInpatientServiceActivities([makeInpatientServiceActivity(code, '8')]);
+    assert(!valid.invalidFields.some(message => message.includes('must have Activity Type 8')),
+      'Correct Type 8 should pass for ' + code);
+  }
+  const unpaired = checkInpatientServiceActivities([makeInpatientServiceActivity('20-03', '8')]);
+  assert(unpaired.invalidFields.some(message => message.includes('20-03 requires Service Code 20-02')),
+    '20-03 must have 20-02 on same claim');
+  const paired = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-02', '8'),
+    makeInpatientServiceActivity('20-03', '8')
+  ]);
+  assert(paired.invalidFields.length === 0,
+    'Without OR start/end, paired codes should not be rejected by admission-duration calculations');
+  const outpatient = checkInpatientServiceActivities([makeInpatientServiceActivity('20-03', '3')], { encounterType: '1' });
+  assert(outpatient.invalidFields.length === 0, 'Inpatient-only rules must not run for outpatient');
+  const dental = checkInpatientServiceActivities([makeInpatientServiceActivity('20-03', '3')], { isMedicalClaim: false });
+  assert(dental.invalidFields.length === 0, 'Inpatient-only rules must not run in Dental checker mode');
+  const inpatientER = checkInpatientServiceActivities([makeInpatientServiceActivity('20-03', '3')], { encounterType: '4' });
+  assert(inpatientER.invalidFields.length > 0, 'Inpatient with emergency room is also in scope');
+});
+await run('When explicit OR Activity.Start and Activity.End exist, validate first hour and additional units', () => {
+  const start = '01/12/2026 09:00:00', end = '01/12/2026 10:45:01';
+  const correct = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-02', '8', '1', start, end),
+    makeInpatientServiceActivity('20-03', '8', '2')
+  ]);
+  assert(correct.invalidFields.length === 0,
+    'A 105-minute-plus OR window with 20-02 x1 and 20-03 x2 must pass');
+  const wrong = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-02', '8', '1', start, end),
+    makeInpatientServiceActivity('20-03', '8', '1')
+  ]);
+  assert(wrong.invalidFields.some(message => message.includes('20-03 quantity must be 2')),
+    'Missing second half-hour quantity must be reported');
+  const review = checkInpatientServiceActivities([
+    makeInpatientServiceActivity('20-01', '8', '1'),
+    makeInpatientServiceActivity('20-02', '8', '1', start, '01/12/2026 09:30:00')
+  ]);
+  assert(review.unknown === true && review.remarks.some(message => message.includes('under 31 minutes')),
+    'Under-31-minute OR case needs manual selection between minor and first-hour codes');
+});
+await run('Inpatient six-digit IR-DRG is Type 9, but drug types remain independent', () => {
+  const drg = checkInpatientServiceActivities([makeInpatientServiceActivity('014142', '3')]);
+  assert(drg.invalidFields.some(message => message.includes('014142 must have Activity Type 9')),
+    'Identifiable six-digit IR-DRG must use Type 9');
+  assert(checkInpatientServiceActivities([makeInpatientServiceActivity('014142', '9')]).invalidFields.length === 0,
+    'Type 9 is valid for DRG example');
+  assert(checkInpatientServiceActivities([makeInpatientServiceActivity('014142', '5')]).invalidFields.length === 0,
+    'Never mistake a branded drug Type 5 for an IR-DRG');
+  assert(checkInpatientServiceActivities([makeInpatientServiceActivity('014142', '10')]).invalidFields.length === 0,
+    'Never mistake a generic drug Type 10 for an IR-DRG');
+  assert(checkInpatientServiceActivities([makeInpatientServiceActivity('99213', '3')]).invalidFields.length === 0,
+    'Ordinary CPT codes remain Type 3');
+});
+
 await run('Schema: validateMedicalOrderingConsistency skips Dental claims', () => {
   const invalidFields = [];
   const activities = [
