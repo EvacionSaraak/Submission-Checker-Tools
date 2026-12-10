@@ -7,6 +7,7 @@ const vm = require('vm');
 const dxRules = require(path.join(__dirname, '..', 'js', 'dx_rules.js'));
 const exclusionHelpers = require(path.join(__dirname, '..', 'js', 'checker_exclusions.js'));
 const medicalShared = require(path.join(__dirname, '..', 'js', 'medical_validation_shared.js'));
+const adocShared = require(path.join(__dirname, '..', 'js', 'adoc_validation_shared.js'));
 
 (async () => {
 
@@ -3020,6 +3021,80 @@ await run('Dental tooth-number error must not replace real approvals or Medical 
   const nextcare = checkNextcareDentalClaim({ net: '450', authorizationIds: ['15'] });
   assert(nextcare[0].remarks.includes('Tooth Number was used as Authorization Code'),
     'Nextcare Dental below AED 500 must still validate a supplied tooth-number auth ID');
+});
+
+
+function makeAdocTestClaim(claimId, {
+  start = '02/01/2027 10:00', encounterType = '1',
+  activityCode = 'P01', activityType = '11', payerID = 'E001'
+} = {}) {
+  const element = fields => ({
+    children: Object.entries(fields).map(([tagName, textContent]) => ({
+      tagName, textContent: String(textContent)
+    })),
+    getElementsByTagName(tag) {
+      return this.children.filter(child => child.tagName === tag);
+    }
+  });
+  const encounter = element({ Start: start, Type: encounterType });
+  const activity = element({ ID: 'A1', Code: activityCode, Type: activityType, Net: '50' });
+  const claim = element({ ID: claimId, PayerID: payerID });
+  const orig = claim.getElementsByTagName;
+  claim.getElementsByTagName = function(tag) {
+    if (tag === 'Encounter') return [encounter];
+    if (tag === 'Activity') return [activity];
+    return orig.call(this, tag);
+  };
+  return claim;
+}
+
+await run('Only Claim IDs ending in -AD are recognized as ADOC claims', () => {
+  for (const [id, active] of [
+    ['C1-AD', true],
+    ['C1-ad', true],
+    ['C1-AD ', true],
+    ['C1', false],
+    ['C1-AD-EXTRA', false],
+    ['C1AD', false],
+    ['AD-C1', false]
+  ]) {
+    const claim = makeAdocTestClaim(id);
+    assert(adocShared.hasAdocClaimSuffix(claim) === active,
+      'ADOC suffix classification mismatch for ' + id);
+    const scope = adocShared.getScopeDecision(claim, { claimTypeMode: 'MEDICAL' });
+    assert(scope.active === active,
+      'ADOC framework scope must follow claim ID suffix for ' + id);
+    for (const framework of ['getPricingFramework', 'getObservationFramework', 'getClinicianFramework']) {
+      const info = adocShared[framework](claim, { claimTypeMode: 'MEDICAL' });
+      assert(info.active === active,
+        framework + ' must follow -AD suffix for ' + id);
+    }
+  }
+});
+
+await run('ADOC Type 11 applies only to suffixed claims and retains existing date scope', () => {
+  const nonAdoc = makeAdocTestClaim('C1', { activityCode: 'P01', activityType: '3' });
+  assert(adocShared.validateSchemaClaim(nonAdoc, { claimTypeMode: 'MEDICAL' }).length === 0,
+    'Ordinary claims must not undergo ADOC-specific class or Type 11 validation');
+
+  const wrongType = makeAdocTestClaim('C1-AD', { activityCode: 'P01', activityType: '3' });
+  assert(adocShared.validateSchemaClaim(wrongType, { claimTypeMode: 'MEDICAL' })
+    .some(item => item.ruleId === 'ADOC_ACTIVITY_TYPE'),
+  'Recognized ADOC class on -AD claim must use Type 11');
+
+  const rightType = makeAdocTestClaim('C1-AD', { activityCode: 'P01', activityType: '11' });
+  assert(adocShared.validateSchemaClaim(rightType, { claimTypeMode: 'MEDICAL' }).length === 0,
+    'Valid suffixed ADOC claim should pass class/type checks');
+
+  const beforeDate = makeAdocTestClaim('C1-AD', { start: '31/12/2026 10:00', activityType: '3' });
+  assert(adocShared.hasAdocClaimSuffix(beforeDate) === true &&
+    adocShared.getScopeDecision(beforeDate).active === false,
+  'The existing 2027 effective date still applies to tagged ADOC claims');
+
+  const inpatient = makeAdocTestClaim('C1-AD', { encounterType: '3' });
+  assert(adocShared.validateSchemaClaim(inpatient, { claimTypeMode: 'MEDICAL' })
+    .some(item => item.ruleId === 'ADOC_ENCOUNTER_SCOPE'),
+  'The suffix must not allow ADOC coding in inpatient encounters');
 });
 
 if (process.exitCode) {
