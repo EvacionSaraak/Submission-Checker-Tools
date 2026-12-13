@@ -144,12 +144,9 @@
   },
   "activityCoverageExclusions": {
     "D004": [
-      "86703",
-      "82785"
+      "86703"
     ],
-    "A001": [
-      "82785"
-    ],
+    "A001": [],
     "D001": []
   },
   "diagnosisCoverageExclusions": {
