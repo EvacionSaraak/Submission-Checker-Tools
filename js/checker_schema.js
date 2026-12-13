@@ -1411,7 +1411,6 @@
             });
             if (activityCodes.has('94760') && Array.from(activityCodes).some(isConsultationCode)) invalidFields.push('Activity 94760 cannot be coded together with an E/M consultation code.');
             if (isDamanBasic && activityCodes.has('86703')) invalidFields.push('Activity 86703 is not covered for Daman Basic.');
-            if (isDaman && activityCodes.has('82785')) invalidFields.push(`Activity 82785 is not covered for Daman receiver ${receiverID}.`);
 
             // 82306 (Vitamin D; 25 hydroxy) must have Net 0 only for
             // Daman Basic (D004). Other receivers may submit it priced.
