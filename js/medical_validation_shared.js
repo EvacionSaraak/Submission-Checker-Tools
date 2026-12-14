@@ -1031,12 +1031,12 @@
         }));
       }
 
-      if (code === '82607' && (context.receiverID === 'A001' || context.receiverID === 'D004') && !specialtyIncludes(ordering, 'GENERAL PRACTITIONER')) {
+      if (code === '82607' && (context.receiverID === 'A001' || context.receiverID === 'D004') && specialtyIncludes(performing, 'GENERAL PRACTITIONER')) {
         findings.push(makeFinding({
           ruleId: 'MED_SPEC_82607_GP_DAMAN',
           code: activity.code,
           activityID: activity.id,
-          remark: 'Code 82607 requires General Practitioner ordering specialty for Daman plans A001/D004.',
+          remark: `Code 82607 cannot use a General Practitioner as Performing Clinician for Daman receiver ${context.receiverID}.`,
           context
         }));
       }
