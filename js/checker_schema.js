@@ -1567,7 +1567,7 @@
                 if (GP_992_FORBIDDEN_CODES.has(code) && net !== 0 && specialtyContains(orderingSpecialty, 'General Practitioner') && !isGp992ForbiddenSpecialtyException(orderingClinician, code)) invalidFields.push(`Activity ${code} requires OrderingClinician specialty to NOT be General Practitioner (Currently \`${orderingSpecialty || 'Unknown'}\`).`);
                 if (isForbidden992Specialty(orderingSpecialty, code)) invalidFields.push(`${orderingSpecialty || 'OrderingClinician Specialty'} cannot be used as OrderingClinician specialty for ${code}.`);
                 if (isForbidden992Specialty(clinicianSpecialty, code)) invalidFields.push(`${clinicianSpecialty || 'Performing Clinician Specialty'} cannot be used as Performing Clinician specialty for ${code}.`);
-                if (code === '82607' && DAMAN_RECEIVER_IDS.has(receiverID) && (specialtyContains(orderingSpecialty, 'General Practitioner') || specialtyContains(clinicianSpecialty, 'General Practitioner'))) invalidFields.push(`Activity 82607 cannot use a General Practitioner as Ordering or Performing Clinician for Daman receiver ${receiverID}.`);
+                if (code === '82607' && DAMAN_RECEIVER_IDS.has(receiverID) && specialtyContains(clinicianSpecialty, 'General Practitioner')) invalidFields.push(`Activity 82607 cannot use a General Practitioner as Performing Clinician for Daman receiver ${receiverID}.`);
                 if (MUTUALLY_EXCLUSIVE_INFUSION_CODES.has(code) && quantityRaw && quantity !== 1) invalidFields.push(`Activity ${code} must have Quantity of 1.`);
                 if (
                     FIXED_QUANTITY_TWO_CODES.has(code) &&
