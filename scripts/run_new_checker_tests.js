@@ -18,6 +18,7 @@ function assert(condition, message) {
 }
 
 async function run(name, fn) {
+  if (process.env.CHECKER_TEST_FILTER && !name.includes(process.env.CHECKER_TEST_FILTER)) return;
   try {
     await fn();
     console.log(`✓ ${name}`);
