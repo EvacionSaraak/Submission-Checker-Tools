@@ -1011,7 +1011,7 @@
         }));
       }
 
-      if ((code === '99203' || code === '99213') && specialtyIncludes(ordering, 'GENERAL PRACTITIONER') && Number(activity.net) !== 0) {
+      if ((code === '99203' || code === '99213') && specialtyIncludes(ordering, 'GENERAL PRACTITIONER') && Number(activity.net) !== 0 && !(code === '99213' && activities.some(item => normalizeActivityCode(item.normalizedCode || item.code) === '99212'))) {
         findings.push(makeFinding({
           ruleId: 'MED_SPEC_992_GP_FORBIDDEN',
           code: activity.code,
