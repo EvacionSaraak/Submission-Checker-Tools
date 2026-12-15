@@ -2,6 +2,9 @@ name: Checker regression tests
 on:
   push:
     paths:
+      - 'html/unified_checker.html'
+      - 'css/vendor/bootstrap-5.3.2.min.css'
+      - 'js/vendor/bootstrap-5.3.2.bundle.min.js'
       - 'js/checker_schema.js'
       - 'js/medical_validation_shared.js'
       - 'scripts/run_new_checker_tests.js'
@@ -15,6 +18,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify local Bootstrap assets and references
+        run: |
+          test -s css/vendor/bootstrap-5.3.2.min.css
+          test -s js/vendor/bootstrap-5.3.2.bundle.min.js
+          grep -q '../css/vendor/bootstrap-5.3.2.min.css' html/unified_checker.html
+          grep -q '../js/vendor/bootstrap-5.3.2.bundle.min.js' html/unified_checker.html
       - name: Syntax checks
         run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js
       - name: Verify N76.0 abortion exception and diagnosis code formatting
