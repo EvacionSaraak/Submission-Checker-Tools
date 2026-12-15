@@ -1,0 +1,21 @@
+name: Checker regression tests
+on:
+  push:
+    paths:
+      - 'js/checker_schema.js'
+      - 'js/medical_validation_shared.js'
+      - 'scripts/run_new_checker_tests.js'
+      - '.github/workflows/checker-regression.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax checks
+        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js
+      - name: Run checker regression tests
+        run: node scripts/run_new_checker_tests.js
