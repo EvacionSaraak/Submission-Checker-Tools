@@ -1564,7 +1564,7 @@
                 ) {
                     invalidFields.push(`Activity ${code} requires OrderingClinician specialty as General Practitioner (Currently \`${orderingSpecialty || 'Unknown'}\`).`);
                 }
-                if (GP_992_FORBIDDEN_CODES.has(code) && net !== 0 && specialtyContains(orderingSpecialty, 'General Practitioner') && !isGp992ForbiddenSpecialtyException(orderingClinician, code)) invalidFields.push(`Activity ${code} requires OrderingClinician specialty to NOT be General Practitioner (Currently \`${orderingSpecialty || 'Unknown'}\`).`);
+                if (GP_992_FORBIDDEN_CODES.has(code) && net !== 0 && specialtyContains(orderingSpecialty, 'General Practitioner') && !(code === '99213' && contexts.some(item => item.code === '99212')) && !isGp992ForbiddenSpecialtyException(orderingClinician, code)) invalidFields.push(`Activity ${code} requires OrderingClinician specialty to NOT be General Practitioner (Currently \`${orderingSpecialty || 'Unknown'}\`).`);
                 if (isForbidden992Specialty(orderingSpecialty, code)) invalidFields.push(`${orderingSpecialty || 'OrderingClinician Specialty'} cannot be used as OrderingClinician specialty for ${code}.`);
                 if (isForbidden992Specialty(clinicianSpecialty, code)) invalidFields.push(`${clinicianSpecialty || 'Performing Clinician Specialty'} cannot be used as Performing Clinician specialty for ${code}.`);
                 if (code === '82607' && DAMAN_RECEIVER_IDS.has(receiverID) && specialtyContains(clinicianSpecialty, 'General Practitioner')) invalidFields.push(`Activity 82607 cannot use a General Practitioner as Performing Clinician for Daman receiver ${receiverID}.`);
