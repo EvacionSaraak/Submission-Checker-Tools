@@ -1237,6 +1237,21 @@
             return false;
         }
 
+        // Only explicit abortion diagnoses qualify for the 76830 exception:
+        // O02.1 missed abortion; O03 spontaneous abortion; O04 medical abortion;
+        // O05 other abortion; O06 unspecified abortion; O07 failed attempted abortion.
+        // O08 includes complications after ectopic/molar pregnancy, so it cannot
+        // be assumed to describe abortion solely from the code.
+        function isExplicitAbortionDiagnosis(code) {
+            const normalized = normalizeDiagnosisCode(code);
+            return normalized === 'O021' || /^O0[3-7](?:[0-9A-Z]*)$/.test(normalized);
+        }
+
+        function is76830AbortionException(diagnosisCodes) {
+            const oCodes = Array.from(diagnosisCodes || []).filter(code => String(code || '').startsWith('O'));
+            return oCodes.length > 0 && oCodes.every(isExplicitAbortionDiagnosis);
+        }
+
         function validateCheckpointClaimRules(diagnoses, activities, text, invalidFields, options = {}) {
             if (!options.isMedicalClaim) return;
             const receiverID = String(options.receiverID || '').trim().toUpperCase();
@@ -1318,7 +1333,11 @@
                 diagnosisRows.forEach(row => {
                     if ((row.type === 'Principal' || row.type === 'Secondary') && O_CODE_PRIMARY_SECONDARY_EXCLUSIONS.has(row.code)) invalidFields.push(`Diagnosis ${row.code} cannot be coded as ${row.type} when an O-series diagnosis is present.`);
                 });
-                const forbiddenOActivities = Array.from(activityCodes).filter(code => O_CODE_FORBIDDEN_ACTIVITY_CODES.has(code));
+                const allow76830WithAbortion = is76830AbortionException(diagnosisCodes);
+                const forbiddenOActivities = Array.from(activityCodes).filter(code =>
+                    O_CODE_FORBIDDEN_ACTIVITY_CODES.has(code) &&
+                    !(code === '76830' && allow76830WithAbortion)
+                );
                 if (forbiddenOActivities.length) invalidFields.push(`Activities ${formatNaturalList(forbiddenOActivities)} cannot be coded with O-series diagnoses.`);
             }
 
@@ -2112,7 +2131,7 @@
         window.exportErrorsToXLSX = exportErrorsToXLSX;
         window.NOT_MERGED_RECEIVER_IDS = Array.from(NOT_MERGED_RECEIVER_IDS);
         window._schemaNotMergedUtils = { CLAIM_NOT_MERGED, parseEncounterDateTime, buildNotMergedRemarksFromContexts };
-        window._schemaTestApi = { calculateOperatingRoomServiceUnits, validateInpatientServiceAndDRGTypes, getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules,
+        window._schemaTestApi = { calculateOperatingRoomServiceUnits, validateInpatientServiceAndDRGTypes, getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules, validateCheckpointClaimRules, isExplicitAbortionDiagnosis, is76830AbortionException,
             applyTariffOccurrenceLimits, loadPregnancyDiagnosisData, checkPregnancyDiagnosisTrimesterConsistency,
             getPossibleBirthYearFromEmiratesID, getPossibleAgeRangeFromBirthYear, checkPotentialAgeDiagnosisRules,
             normalizeDiagnosisCode, validateDiagnosisCodeValue
