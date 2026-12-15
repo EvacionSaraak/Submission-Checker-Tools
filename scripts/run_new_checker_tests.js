@@ -777,6 +777,41 @@ await run('Code combinations reject 31231 with 31575', () => {
   assert(findings.some(f => f.ruleId === 'MED_COMBO_ACTIVITY'), 'Expected incompatible combination finding');
 });
 
+await run('99213 GP ordering specialty is allowed when claim also contains 99212', () => {
+  const specialtyMap = new Map([['GP01', 'General Practitioner']]);
+  const schemaCheck = codes => {
+    const activities = codes.map((code, i) => ({
+      Code: code, Clinician: 'GP01', OrderingClinician: 'GP01',
+      Quantity: '1', Net: '100'
+    }));
+    const errors = [];
+    schemaApi.validateConsultationAndSpecialtyRules(
+      activities, (field, row) => row[field] || '', errors,
+      specialtyMap, { isMedicalClaim: true, receiverID: 'D001', claimPayerID: 'E001' }
+    );
+    return errors.filter(message => message.includes('99213 requires OrderingClinician specialty to NOT be General Practitioner'));
+  };
+  const sharedCheck = codes => {
+    const ctx = makeMedicalContext({
+      activities: codes.map((code, i) => ({
+        id: 'A' + (i + 1), code, normalizedCode: code,
+        clinician: 'GP01', orderingClinician: 'GP01',
+        clinicianSpecialty: 'General Practitioner',
+        orderingSpecialty: 'General Practitioner',
+        quantity: 1, net: 100, modifiers: []
+      }))
+    });
+    return medicalShared.validateSpecialtyRules(ctx, { specialtyRestrictions: {} })
+      .filter(f => f.ruleId === 'MED_SPEC_992_GP_FORBIDDEN' && f.code === '99213');
+  };
+  for (const check of [schemaCheck, sharedCheck]) {
+    assert(check(['99213', '99212']).length === 0, '99212 companion must exempt 99213');
+    assert(check(['99212', '99213']).length === 0, 'Companion order must not matter');
+    assert(check(['99213', '85025']).length === 1, '99213 without 99212 must still warn');
+    assert(check(['99213', '99202']).length === 1, '99202 must not trigger this exception');
+  }
+});
+
 await run('Specialty rules enforce dietician both directions', () => {
   const ctx = makeMedicalContext({
     activities: [
