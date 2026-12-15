@@ -778,6 +778,43 @@ await run('Code combinations reject 31231 with 31575', () => {
   assert(findings.some(f => f.ruleId === 'MED_COMBO_ACTIVITY'), 'Expected incompatible combination finding');
 });
 
+await run('N76.0 is permitted with abortion O diagnoses and displayed with decimal', () => {
+  const check = (diagnosisCodes, type = 'Secondary', activities = ['76830']) => {
+    const errors = [];
+    schemaApi.validateCheckpointClaimRules(
+      diagnosisCodes.map((code, i) => ({ Code: code, Type: i === 0 ? 'Principal' : type })),
+      activities.map(code => ({ Code: code, Net: '100' })),
+      (tag, row) => row[tag] || '', errors,
+      { isMedicalClaim: true, receiverID: 'D001', claimPayerID: 'E001' }
+    );
+    return errors;
+  };
+  for (const abortionCode of ['O02.1', 'O03.9', 'O04.6', 'O05.9', 'O06.9', 'O07.4']) {
+    for (const n76 of ['N76.0', 'N760']) {
+      const errors = check([abortionCode, n76]);
+      assert(!errors.some(e => /N76[.]?0 cannot be coded/.test(e)),
+        'N76.0 should be allowed with ' + abortionCode);
+      assert(!errors.some(e => e.includes('76830 cannot be coded')),
+        '76830 should be allowed with ' + abortionCode);
+    }
+  }
+  const trimester = check(['O09.91', 'N76.0']);
+  assert(trimester.some(e => e.includes('Diagnosis N76.0 cannot be coded as Secondary')),
+    'Show dotted N76.0 and disallow with trimester pregnancy diagnosis');
+  assert(trimester.some(e => e.includes('76830 cannot be coded')),
+    '76830 remains restricted for trimester O-series');
+  const mixed = check(['O03.9', 'N76.0', 'O26.891']);
+  assert(mixed.some(e => e.includes('Diagnosis N76.0 cannot be coded as Secondary')),
+    'An additional non-abortion O code must retain N76.0 restriction');
+  const others = check(['O03.9', 'D64.9', 'R53.83', 'N96'], 'Secondary');
+  assert(others.some(e => e.includes('Diagnosis D64.9 cannot be coded as Secondary')),
+    'Other exclusions must remain unchanged and display dots');
+  assert(others.some(e => e.includes('Diagnosis R53.83 cannot be coded as Secondary')),
+    'Longer ICD-10 codes must display punctuation');
+  assert(others.some(e => e.includes('Diagnosis N96 cannot be coded as Secondary')),
+    'N96 exception not granted');
+});
+
 await run('76830 accepts explicit abortion O diagnoses but rejects trimester O diagnoses', () => {
   const codes = ['O02.1', 'O03.9', 'O04.6', 'O05.9', 'O06.9', 'O07.4'];
   for (const code of codes) {
