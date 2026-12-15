@@ -1330,10 +1330,22 @@
             if (diagnosisCodes.has('N39') && ['O2341', 'O2342', 'O2343'].some(code => diagnosisCodes.has(code))) invalidFields.push('O23.41/O23.42/O23.43 cannot be coded together with N39.');
 
             if (hasOCode) {
+                // When all O-series diagnoses explicitly concern abortion, the
+                // N76.0 Primary/Secondary restriction is also exempted.
+                const abortionException = is76830AbortionException(diagnosisCodes);
                 diagnosisRows.forEach(row => {
-                    if ((row.type === 'Principal' || row.type === 'Secondary') && O_CODE_PRIMARY_SECONDARY_EXCLUSIONS.has(row.code)) invalidFields.push(`Diagnosis ${row.code} cannot be coded as ${row.type} when an O-series diagnosis is present.`);
+                    if ((row.type === 'Principal' || row.type === 'Secondary') &&
+                        O_CODE_PRIMARY_SECONDARY_EXCLUSIONS.has(row.code) &&
+                        !(row.code === 'N760' && abortionException)) {
+                        // Normalization removes punctuation for comparisons, but
+                        // user-facing ICD-10 codes should retain the decimal.
+                        const displayedCode = row.code.length > 3
+                            ? row.code.slice(0, 3) + '.' + row.code.slice(3)
+                            : row.code;
+                        invalidFields.push(`Diagnosis ${displayedCode} cannot be coded as ${row.type} when an O-series diagnosis is present.`);
+                    }
                 });
-                const allow76830WithAbortion = is76830AbortionException(diagnosisCodes);
+                const allow76830WithAbortion = abortionException;
                 const forbiddenOActivities = Array.from(activityCodes).filter(code =>
                     O_CODE_FORBIDDEN_ACTIVITY_CODES.has(code) &&
                     !(code === '76830' && allow76830WithAbortion)
