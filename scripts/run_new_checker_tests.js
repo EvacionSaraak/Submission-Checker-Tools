@@ -777,6 +777,37 @@ await run('Code combinations reject 31231 with 31575', () => {
   assert(findings.some(f => f.ruleId === 'MED_COMBO_ACTIVITY'), 'Expected incompatible combination finding');
 });
 
+await run('76830 accepts explicit abortion O diagnoses but rejects trimester O diagnoses', () => {
+  const codes = ['O02.1', 'O03.9', 'O04.6', 'O05.9', 'O06.9', 'O07.4'];
+  for (const code of codes) {
+    assert(schemaApi.isExplicitAbortionDiagnosis(code), code + ' must be recognized as abortion-related');
+  }
+  for (const code of ['O09.91', 'O26.891', 'O23.41', 'O00.9', 'O08.9', 'O02.0']) {
+    assert(!schemaApi.isExplicitAbortionDiagnosis(code), code + ' must not be classified as explicitly abortion-related');
+  }
+  const check = (diagnosisCodes, activities = ['76830']) => {
+    const errors = [];
+    schemaApi.validateCheckpointClaimRules(
+      diagnosisCodes.map(code => ({Code:code,Type:'Principal'})),
+      activities.map(code => ({Code:code,Net:'100'})),
+      (tag,row) => row[tag] || '', errors,
+      {isMedicalClaim:true,receiverID:'D001',claimPayerID:'E001'}
+    );
+    return errors.filter(x => x.includes('cannot be coded with O-series diagnoses'));
+  };
+  assert(check(['O03.9']).length === 0, 'Spontaneous abortion should permit 76830');
+  assert(check(['O02.1']).length === 0, 'Missed abortion should permit 76830');
+  assert(check(['O04.6','O03.9']).length === 0, 'Multiple explicit abortion codes should permit 76830');
+  assert(check(['O03.9','O09.91']).length === 1, 'Adding trimester O-code must restore restriction');
+  assert(check(['O26.891']).length === 1, 'Trimester O-series on its own must still be restricted');
+  assert(check(['O00.9']).length === 1, 'Ectopic pregnancy must not be treated as explicit abortion');
+  assert(check(['O08.9']).length === 1, 'Ambiguous complication code must not bypass restriction');
+  assert(check(['O03.9'],['76856']).length === 1, '76856 restriction remains unchanged');
+  assert(check(['O03.9'],['76857']).length === 1, '76857 restriction remains unchanged');
+  const mixed = check(['O03.9','O09.91'], ['76830','76856']);
+  assert(mixed.length === 1 && mixed[0].includes('76830'), 'Both disallowed activities should be reported');
+});
+
 await run('99213 GP ordering specialty is allowed when claim also contains 99212', () => {
   const specialtyMap = new Map([['GP01', 'General Practitioner']]);
   const schemaCheck = codes => {
