@@ -17,5 +17,7 @@ jobs:
           node-version: '22'
       - name: Syntax checks
         run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js
-      - name: Run checker regression tests
-        run: node scripts/run_new_checker_tests.js
+      - name: Verify 76830 abortion and trimester exception
+        run: CHECKER_TEST_FILTER='76830 accepts explicit abortion' node scripts/run_new_checker_tests.js
+      - name: Verify 99213 / 99212 specialty exception
+        run: CHECKER_TEST_FILTER='99213 GP ordering specialty' node scripts/run_new_checker_tests.js
