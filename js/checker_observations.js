@@ -668,8 +668,19 @@ function validateDentalAdditionalService(code, activity, claimActivities, depend
   );
   const regionPhrase = rule.scope === 'quadrant' ? ' in the same quadrant'
     : rule.scope === 'sextant' ? ' in the same sextant' : '';
+  const missingBaseMessage = (tooth, region) =>
+    code + (tooth ? ' (Tooth ' + tooth + ')' : '') +
+    ' was used, but ' + rule.baseCode + ' was not found' +
+    (rule.scope === 'quadrant' ? ' in the same quadrant' :
+      rule.scope === 'sextant' ? ' in the same sextant' : '') +
+    (region && region !== 'Unknown' ? ' (' + region + ')' : '') + '.';
   if (!firstActivities.length) {
-    return [code + ' was used, but ' + rule.baseCode + ' was not found.'];
+    const teeth = rule.toothSpecific ? getDentalActivityTeeth(activity) : [];
+    const regionOf = rule.scope === 'quadrant' ? getQuadrant :
+      rule.scope === 'sextant' ? getSextant : null;
+    return teeth.length
+      ? teeth.map(tooth => missingBaseMessage(tooth, regionOf ? regionOf(tooth) : null))
+      : [missingBaseMessage(null, null)];
   }
 
   // An additional unit, crown, or time unit requires the same base service,
@@ -699,7 +710,7 @@ function validateDentalAdditionalService(code, activity, claimActivities, depend
       ? firstTeeth.filter(firstTooth => getRegion(firstTooth) === region)
       : firstTeeth;
     if (!regionFirstTeeth.length) {
-      remarks.push(code + ' was used, but ' + rule.baseCode + ' was not found.');
+      remarks.push(missingBaseMessage(tooth, region));
       return;
     }
     if (!regionFirstTeeth.some(firstTooth => firstTooth !== tooth)) {
