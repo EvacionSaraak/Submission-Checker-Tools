@@ -2850,13 +2850,17 @@ for (const [filename, exportName] of [
     assert(check('71109', ['7'], '71101', ['8']).length === 0, 'Extraction with same quadrant passes');
   });
   await run('Dental dependency 71209 missing 71201 wording ' + filename, () => {
-    const expected = '71209 was used, but 71201 was not found.';
+    const expected = '71209 (Tooth 26) was used, but 71201 was not found in the same quadrant (Lower Right).';
     assert(check('71209', ['26'], null, [])[0] === expected,
-      'Missing 71201 must use the requested short error message');
+      'Completely missing 71201 must include tooth 26 and Lower Right quadrant');
     assert(check('71209', ['26'], '71201', ['8'])[0] === expected,
-      '71201 in a different quadrant must use the same short error message');
+      '71201 in another quadrant must include tooth 26 and Lower Right quadrant');
     assert(check('71209', ['26'], '71201', ['25']).length === 0,
       'Same-quadrant base activity must remain valid');
+    const both = check('71209', ['26', '9'], null, []);
+    assert(both.length === 2, 'Multiple tooth observations must report distinct affected teeth');
+    assert(both.some(message => message.includes('(Tooth 9)') && message.includes('(Upper Left)')),
+      'Second tooth must use its own quadrant');
   });
   await run('Dental dependency other services ' + filename + ': no invented quadrant restrictions', () => {
     assert(check('42339', ['9'], '42331', ['8']).length === 0,
