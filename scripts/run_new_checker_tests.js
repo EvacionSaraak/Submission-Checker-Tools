@@ -2849,6 +2849,15 @@ for (const [filename, exportName] of [
     assert(check('13409', ['F'], '13401', ['E']).length, 'Primary cross-quadrant sealant should fail');
     assert(check('71109', ['7'], '71101', ['8']).length === 0, 'Extraction with same quadrant passes');
   });
+  await run('Dental dependency 71209 missing 71201 wording ' + filename, () => {
+    const expected = '71209 was used, but 71201 was not found.';
+    assert(check('71209', ['26'], null, [])[0] === expected,
+      'Missing 71201 must use the requested short error message');
+    assert(check('71209', ['26'], '71201', ['8'])[0] === expected,
+      '71201 in a different quadrant must use the same short error message');
+    assert(check('71209', ['26'], '71201', ['25']).length === 0,
+      'Same-quadrant base activity must remain valid');
+  });
   await run('Dental dependency other services ' + filename + ': no invented quadrant restrictions', () => {
     assert(check('42339', ['9'], '42331', ['8']).length === 0,
       'Additional tooth without same-quadrant wording may use another quadrant');
