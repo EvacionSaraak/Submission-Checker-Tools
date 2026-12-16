@@ -5,6 +5,8 @@ on:
       - 'html/unified_checker.html'
       - 'css/vendor/bootstrap-5.3.2.min.css'
       - 'js/vendor/bootstrap-5.3.2.bundle.min.js'
+      - 'js/checker_tooths.js'
+      - 'js/checker_observations.js'
       - 'js/checker_schema.js'
       - 'js/medical_validation_shared.js'
       - 'scripts/run_new_checker_tests.js'
@@ -26,6 +28,8 @@ jobs:
           grep -q '../js/vendor/bootstrap-5.3.2.bundle.min.js' html/unified_checker.html
       - name: Syntax checks
         run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js
+      - name: Verify 71209 dependency error wording in both checkers
+        run: CHECKER_TEST_FILTER='Dental dependency 71209 missing 71201 wording' node scripts/run_new_checker_tests.js
       - name: Verify N76.0 abortion exception and diagnosis code formatting
         run: CHECKER_TEST_FILTER='N76.0 is permitted with abortion' node scripts/run_new_checker_tests.js
       - name: Verify 76830 abortion and trimester exception
