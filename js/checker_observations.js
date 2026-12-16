@@ -669,7 +669,7 @@ function validateDentalAdditionalService(code, activity, claimActivities, depend
   const regionPhrase = rule.scope === 'quadrant' ? ' in the same quadrant'
     : rule.scope === 'sextant' ? ' in the same sextant' : '';
   if (!firstActivities.length) {
-    return ['Code ' + code + ' requires ' + rule.baseCode + ' (first/base service) in the same claim' + regionPhrase + '.'];
+    return [code + ' was used, but ' + rule.baseCode + ' was not found.'];
   }
 
   // An additional unit, crown, or time unit requires the same base service,
@@ -699,10 +699,7 @@ function validateDentalAdditionalService(code, activity, claimActivities, depend
       ? firstTeeth.filter(firstTooth => getRegion(firstTooth) === region)
       : firstTeeth;
     if (!regionFirstTeeth.length) {
-      remarks.push(
-        'Code ' + code + ' tooth ' + tooth + ' requires ' + rule.baseCode +
-        ' (first tooth) in the same ' + rule.scope + ' (' + region + '); none was found.'
-      );
+      remarks.push(code + ' was used, but ' + rule.baseCode + ' was not found.');
       return;
     }
     if (!regionFirstTeeth.some(firstTooth => firstTooth !== tooth)) {
