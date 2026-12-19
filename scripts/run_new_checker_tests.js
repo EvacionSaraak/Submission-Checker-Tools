@@ -778,6 +778,34 @@ await run('Code combinations reject 31231 with 31575', () => {
   assert(findings.some(f => f.ruleId === 'MED_COMBO_ACTIVITY'), 'Expected incompatible combination finding');
 });
 
+await run('Medical Tourism observation determines EID 111 and 222 Selfpay Details messages', () => {
+  const check = schemaApi.getSelfpayEidMismatch;
+  const eid111 = '111-1111-1111111-1';
+  const eid222 = '222-2222-2222222-2';
+  const eid000 = '000-0000-0000000-0';
+  const tourism = {
+    getElementsByTagName: tag => tag === 'Observation' ? [{Code:'MedicalTourismUnplanned'}] : []
+  };
+  const plain = {getElementsByTagName: () => [{Code:'Tooth Number',Value:'26'}]};
+  const get = (field, node) => node[field] || '';
+  assert(schemaApi.hasClaimMedicalTourismObservation([tourism],get) === true,
+    'Medical Tourism observation must be recognized');
+  assert(schemaApi.hasClaimMedicalTourismObservation([plain],get) === false,
+    'Regular observations must not count as Medical Tourism');
+  assert(check(eid222,false) ===
+    'EID (222) does not match Selfpay Details. Payer in Selfpay Details must be Self-pay Medical Tourism.',
+    'EID 222 without observation must require Medical Tourism');
+  assert(check(eid111,true) ===
+    'EID (111) does not match Selfpay Details. Payer in Selfpay Details must be Self-pay (not Medical Tourism).',
+    'EID 111 with observation must require regular Self-pay');
+  assert(check(eid000,true).includes('EID (000) does not match Selfpay Details.'),
+    'Resident 000 must retain equivalent rejection');
+  assert(check(eid111,false) === '', 'EID 111 without tourism observation is valid');
+  assert(check(eid222,true) === '', 'EID 222 with tourism observation is valid');
+  assert(check(eid000,false) === '', 'EID 000 without tourism observation is valid');
+  assert(check('784-1990-1234567-1',false) === '', 'Normal Emirates ID remains unaffected');
+});
+
 await run('N76.0 is permitted with abortion O diagnoses and displayed with decimal', () => {
   const check = (diagnosisCodes, type = 'Secondary', activities = ['76830']) => {
     const errors = [];
