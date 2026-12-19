@@ -30,6 +30,8 @@ jobs:
         run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js
       - name: Verify 71209 dependency error wording in both checkers
         run: CHECKER_TEST_FILTER='Dental dependency 71209 missing 71201 wording' node scripts/run_new_checker_tests.js
+      - name: Verify Medical Tourism EID and Selfpay Details mismatches
+        run: CHECKER_TEST_FILTER='Medical Tourism observation determines EID' node scripts/run_new_checker_tests.js
       - name: Verify N76.0 abortion exception and diagnosis code formatting
         run: CHECKER_TEST_FILTER='N76.0 is permitted with abortion' node scripts/run_new_checker_tests.js
       - name: Verify 76830 abortion and trimester exception
