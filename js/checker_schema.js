@@ -1650,6 +1650,33 @@
         // =====================================================================
         // SCHEMA VALIDATION AND ENTRY POINT
         // =====================================================================
+        // Medical Tourism status is represented by an activity observation,
+        // not by a separate payer code in the claim XML.
+        function hasClaimMedicalTourismObservation(activities, text) {
+            return Array.from(activities || []).some(activity =>
+                Array.from(activity.getElementsByTagName('Observation')).some(observation => {
+                    const marker = ['Description', 'Code', 'Value']
+                        .map(field => String(text(field, observation) || '').toUpperCase())
+                        .join(' ');
+                    return marker.includes('MEDICALTOURISM');
+                })
+            );
+        }
+
+        function getSelfpayEidMismatch(emiratesID, medicalTourismObservationPresent) {
+            const digits = String(emiratesID || '').replace(/-/g, '');
+            if (/^2+$/.test(digits) && !medicalTourismObservationPresent) {
+                return 'EID (222) does not match Selfpay Details. Payer in Selfpay Details must be Self-pay Medical Tourism.';
+            }
+            if (/^1+$/.test(digits) && medicalTourismObservationPresent) {
+                return 'EID (111) does not match Selfpay Details. Payer in Selfpay Details must be Self-pay (not Medical Tourism).';
+            }
+            if (/^0+$/.test(digits) && medicalTourismObservationPresent) {
+                return 'EID (000) does not match Selfpay Details. Payer in Selfpay Details must be Self-pay (not Medical Tourism).';
+            }
+            return '';
+        }
+
         function validateClaimSchema(xmlDocument, originalXMLContent = '', options = {}) {
             const results = [];
             const claims = xmlDocument.getElementsByTagName('Claim');
@@ -1894,18 +1921,12 @@
                     invalidFields.push(`Quantity of ${code} must have 4 decimal values or less.`);
                 });
                 if (emiratesID) {
-                    let hasMedicalTourismObservation = false;
-                    activityLoop: for (const activity of Array.from(activities)) {
-                        const observations = activity.getElementsByTagName('Observation');
-                        for (const observation of Array.from(observations)) {
-                            const observationText = (text('Description', observation) + text('Code', observation) + text('Value', observation)).toUpperCase();
-                            if (observationText.includes('MEDICALTOURISM')) {
-                                hasMedicalTourismObservation = true;
-                                break activityLoop;
-                            }
-                        }
+                    const hasMedicalTourismObservation = hasClaimMedicalTourismObservation(activities, text);
+                    const mismatch = getSelfpayEidMismatch(emiratesID, hasMedicalTourismObservation);
+                    if (mismatch) invalidFields.push(mismatch);
+                    else if (!allNinesEID && !residentPlaceholderEID && !medicalTourismEID && hasMedicalTourismObservation) {
+                        invalidFields.push('Kindly clarify if patient is Medical Tourism as EID does not reflect this.');
                     }
-                    if (residentPlaceholderEID && hasMedicalTourismObservation) invalidFields.push('EID indicates a resident patient (000/111); ' + 'claim can only be Self-Pay. Kindly remove the ' + 'Medical Tourism observation.'); else if (medicalTourismEID && !hasMedicalTourismObservation) invalidFields.push('EID indicates a non-national non-resident (222); ' + 'claim can only be Medical Tourism. Kindly add a ' + 'Medical Tourism observation.'); else if (!allNinesEID && !residentPlaceholderEID && !medicalTourismEID && hasMedicalTourismObservation) invalidFields.push('Kindly clarify if patient is Medical Tourism ' + 'as EID does not reflect this.');
                 }
                 checkSpecialActivityDiagnosis(activities, diagnoses, text, invalidFields);
                 checkImplantActivityDiagnosis(activities, diagnoses, text, invalidFields);
@@ -2143,7 +2164,7 @@
         window.exportErrorsToXLSX = exportErrorsToXLSX;
         window.NOT_MERGED_RECEIVER_IDS = Array.from(NOT_MERGED_RECEIVER_IDS);
         window._schemaNotMergedUtils = { CLAIM_NOT_MERGED, parseEncounterDateTime, buildNotMergedRemarksFromContexts };
-        window._schemaTestApi = { calculateOperatingRoomServiceUnits, validateInpatientServiceAndDRGTypes, getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules, validateCheckpointClaimRules, isExplicitAbortionDiagnosis, is76830AbortionException,
+        window._schemaTestApi = { calculateOperatingRoomServiceUnits, validateInpatientServiceAndDRGTypes, getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules, validateCheckpointClaimRules, isExplicitAbortionDiagnosis, is76830AbortionException, hasClaimMedicalTourismObservation, getSelfpayEidMismatch,
             applyTariffOccurrenceLimits, loadPregnancyDiagnosisData, checkPregnancyDiagnosisTrimesterConsistency,
             getPossibleBirthYearFromEmiratesID, getPossibleAgeRangeFromBirthYear, checkPotentialAgeDiagnosisRules,
             normalizeDiagnosisCode, validateDiagnosisCodeValue
