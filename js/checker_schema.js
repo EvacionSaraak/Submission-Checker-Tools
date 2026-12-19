@@ -1677,6 +1677,19 @@
             return '';
         }
 
+        function removeRedundantEidConfirmation(remarks, emiratesID) {
+            const digits = String(emiratesID || '').replace(/-/g, '');
+            const confirmation = /^2+$/.test(digits)
+                ? 'Kindly confirm if the PT is a non-national and non-resident.'
+                : /^1+$/.test(digits)
+                    ? 'Kindly confirm if the PT is a non-national resident.'
+                    : /^0+$/.test(digits)
+                        ? 'Kindly confirm if the PT is a national resident.'
+                        : '';
+            const index = confirmation ? remarks.indexOf(confirmation) : -1;
+            if (index !== -1) remarks.splice(index, 1);
+        }
+
         function validateClaimSchema(xmlDocument, originalXMLContent = '', options = {}) {
             const results = [];
             const claims = xmlDocument.getElementsByTagName('Claim');
@@ -1925,18 +1938,9 @@
                     const mismatch = getSelfpayEidMismatch(emiratesID, hasMedicalTourismObservation);
                     if (mismatch) {
                         invalidFields.push(mismatch);
-                        // A specific Selfpay Details error replaces the generic EID
-                        // confirmation remark. Do not show both for the same claim.
-                        const digits = emiratesID.replace(/-/g, '');
-                        const confirmation = /^2+$/.test(digits)
-                            ? 'Kindly confirm if the PT is a non-national and non-resident.'
-                            : /^1+$/.test(digits)
-                                ? 'Kindly confirm if the PT is a non-national resident.'
-                                : /^0+$/.test(digits)
-                                    ? 'Kindly confirm if the PT is a national resident.'
-                                    : '';
-                        const confirmationIndex = remarks.indexOf(confirmation);
-                        if (confirmationIndex !== -1) remarks.splice(confirmationIndex, 1);
+                        // The specific Selfpay Details error replaces the
+                        // generic confirmation remark rather than duplicating it.
+                        removeRedundantEidConfirmation(remarks, emiratesID);
                     } else if (!allNinesEID && !residentPlaceholderEID && !medicalTourismEID && hasMedicalTourismObservation) {
                         invalidFields.push('Kindly clarify if patient is Medical Tourism as EID does not reflect this.');
                     }
@@ -2177,7 +2181,7 @@
         window.exportErrorsToXLSX = exportErrorsToXLSX;
         window.NOT_MERGED_RECEIVER_IDS = Array.from(NOT_MERGED_RECEIVER_IDS);
         window._schemaNotMergedUtils = { CLAIM_NOT_MERGED, parseEncounterDateTime, buildNotMergedRemarksFromContexts };
-        window._schemaTestApi = { calculateOperatingRoomServiceUnits, validateInpatientServiceAndDRGTypes, getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules, validateCheckpointClaimRules, isExplicitAbortionDiagnosis, is76830AbortionException, hasClaimMedicalTourismObservation, getSelfpayEidMismatch,
+        window._schemaTestApi = { calculateOperatingRoomServiceUnits, validateInpatientServiceAndDRGTypes, getDec2026CashOnlyTherapyRemarks, validateXmlSchema, validateClaimSchema, validatePersonSchema, renderResults, validateMedicalOrderingConsistency, validateConsultationAndSpecialtyRules, validateCheckpointClaimRules, isExplicitAbortionDiagnosis, is76830AbortionException, hasClaimMedicalTourismObservation, getSelfpayEidMismatch, removeRedundantEidConfirmation,
             applyTariffOccurrenceLimits, loadPregnancyDiagnosisData, checkPregnancyDiagnosisTrimesterConsistency,
             getPossibleBirthYearFromEmiratesID, getPossibleAgeRangeFromBirthYear, checkPotentialAgeDiagnosisRules,
             normalizeDiagnosisCode, validateDiagnosisCodeValue
