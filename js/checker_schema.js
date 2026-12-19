@@ -1923,8 +1923,21 @@
                 if (emiratesID) {
                     const hasMedicalTourismObservation = hasClaimMedicalTourismObservation(activities, text);
                     const mismatch = getSelfpayEidMismatch(emiratesID, hasMedicalTourismObservation);
-                    if (mismatch) invalidFields.push(mismatch);
-                    else if (!allNinesEID && !residentPlaceholderEID && !medicalTourismEID && hasMedicalTourismObservation) {
+                    if (mismatch) {
+                        invalidFields.push(mismatch);
+                        // A specific Selfpay Details error replaces the generic EID
+                        // confirmation remark. Do not show both for the same claim.
+                        const digits = emiratesID.replace(/-/g, '');
+                        const confirmation = /^2+$/.test(digits)
+                            ? 'Kindly confirm if the PT is a non-national and non-resident.'
+                            : /^1+$/.test(digits)
+                                ? 'Kindly confirm if the PT is a non-national resident.'
+                                : /^0+$/.test(digits)
+                                    ? 'Kindly confirm if the PT is a national resident.'
+                                    : '';
+                        const confirmationIndex = remarks.indexOf(confirmation);
+                        if (confirmationIndex !== -1) remarks.splice(confirmationIndex, 1);
+                    } else if (!allNinesEID && !residentPlaceholderEID && !medicalTourismEID && hasMedicalTourismObservation) {
                         invalidFields.push('Kindly clarify if patient is Medical Tourism as EID does not reflect this.');
                     }
                 }
