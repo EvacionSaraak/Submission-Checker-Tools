@@ -778,6 +778,30 @@ await run('Code combinations reject 31231 with 31575', () => {
   assert(findings.some(f => f.ruleId === 'MED_COMBO_ACTIVITY'), 'Expected incompatible combination finding');
 });
 
+await run('EID confirmation is omitted when Selfpay Details mismatch exists', () => {
+  const confirmation222 = 'Kindly confirm if the PT is a non-national and non-resident.';
+  const confirmation111 = 'Kindly confirm if the PT is a non-national resident.';
+  const confirmation000 = 'Kindly confirm if the PT is a national resident.';
+  for (const [eid, message] of [
+    ['222-2222-2222222-2', confirmation222],
+    ['111-1111-1111111-1', confirmation111],
+    ['000-0000-0000000-0', confirmation000]
+  ]) {
+    const remarks = [message, 'Other unrelated warning.'];
+    schemaApi.removeRedundantEidConfirmation(remarks, eid);
+    assert(!remarks.includes(message), 'Specific mismatch should replace generic confirmation for ' + eid);
+    assert(remarks.length === 1 && remarks[0] === 'Other unrelated warning.',
+      'Unrelated warning must not be removed for ' + eid);
+  }
+  const valid = [confirmation222];
+  schemaApi.removeRedundantEidConfirmation(valid, '784-1990-1234567-1');
+  assert(valid.length === 1, 'Other EIDs must not strip an unrelated confirmation');
+  const noMismatch = [confirmation222];
+  assert(schemaApi.getSelfpayEidMismatch('222-2222-2222222-2', true) === '',
+    '222 with Medical Tourism observation must not have a mismatch');
+  assert(noMismatch.includes(confirmation222), 'Confirmation remains when no mismatch exists');
+});
+
 await run('Medical Tourism observation determines EID 111 and 222 Selfpay Details messages', () => {
   const check = schemaApi.getSelfpayEidMismatch;
   const eid111 = '111-1111-1111111-1';
