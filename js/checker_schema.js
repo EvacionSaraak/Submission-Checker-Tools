@@ -2134,6 +2134,23 @@
                             const requiredClinicianLicenses = new Set(Array.from(xmlDocument.getElementsByTagName('Clinician')).map(node => String(node.textContent || '').trim().toUpperCase()).filter(Boolean));
                             const [clinicianSpecialtyMap, pregnancyDiagnosisData] = await Promise.all([loadClinicianSpecialtyMap(requiredClinicianLicenses), loadPregnancyDiagnosisData()]);
                             const claimTypeMode = String(options.claimTypeMode || getSelectedClaimTypeMode() || '').trim().toUpperCase();
+                            // Preload the v2.0 mapping data only for ADOC claims
+                            // effective from 01-Jan-2027. Read failures never
+                            // block existing schema validation or turn reference
+                            // guidance into automatic invalid remarks.
+                            if (window.AdocV2Reference && window.AdocValidationShared) {
+                                const hasEligibleAdoc = Array.from(xmlDocument.getElementsByTagName('Claim')).some(claim => {
+                                    const scope = window.AdocValidationShared.getScopeDecision(claim, { claimTypeMode });
+                                    return scope.active && scope.applicable;
+                                });
+                                if (hasEligibleAdoc) {
+                                    try {
+                                        await window.AdocV2Reference.load();
+                                    } catch (error) {
+                                        console.warn('[ADOC v2.0] Mapping reference unavailable; standard checks continue.', error);
+                                    }
+                                }
+                            }
                             results = validateClaimSchema(xmlDocument, originalXMLContent, { clinicianSpecialtyMap, pregnancyDiagnosisData, claimTypeMode });
                             results = await applyTariffOccurrenceLimits(xmlDocument, results, { claimTypeMode });
                         } else if (xmlDocument.documentElement.nodeName === 'Person.Register') {
