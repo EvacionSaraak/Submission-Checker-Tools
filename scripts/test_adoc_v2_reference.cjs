@@ -96,7 +96,7 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
     assert.equal(physician.multipleClasses,true);
     assert.equal(reference.lookupDiagnosis('C01','G89.0'),'C02');
     assert.equal(reference.lookupDiagnosis('C01','G89.01'),'C02');
-    assert.equal(reference.lookupDiagnosis('C01','M54.5'),null);
+    assert.equal(reference.lookupDiagnosis('C01','Q99.9'),null);
     const suggestion=reference.suggestClass({
       cpt:'99213',major:'Physician (Consultant, Specialist or Fellow)',
       specialty:'Anesthesia',subspecialty:'Anesthesia',predominantDiagnosis:'G89.0'
