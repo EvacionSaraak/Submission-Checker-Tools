@@ -11,7 +11,8 @@
   const FILES = Object.freeze({
     procedures: 'adoc_v2_procedures.gz.b64',
     specialties: 'adoc_v2_specialties.gz.b64',
-    diagnoses: 'adoc_v2_diagnoses.gz.b64'
+    diagnoses: 'adoc_v2_diagnoses.gz.b64',
+    classPrices: 'adoc_v2_class_prices.gz.b64'
   });
   const normalize = x => String(x == null ? '' : x).trim().toUpperCase();
   const normDiagnosis = x => normalize(x).replace(/[^A-Z0-9]/g, '');
@@ -56,21 +57,38 @@
     if (state) return state;
     if (loading) return loading;
     loading = (async () => {
-      const [procedures, specialties, diagnoses] = await Promise.all(
-        ['procedures','specialties','diagnoses'].map(readGzipJson)
+      const [procedures, specialties, diagnoses, classPrices] = await Promise.all(
+        ['procedures','specialties','diagnoses','classPrices'].map(readGzipJson)
       );
       const data = {
         procedures: decodeProcedureRuns(procedures),
         specialties: Array.isArray(specialties) ? specialties : [],
-        diagnoses: Array.isArray(diagnoses) ? diagnoses : []
+        diagnoses: Array.isArray(diagnoses) ? diagnoses : [],
+        classPrices: new Map(Object.entries(classPrices || {}))
       };
-      if (data.procedures.size !== 6366 || data.specialties.length !== 119 || data.diagnoses.length !== 1268) {
-        throw new Error('Incomplete ADOC v2.0 mapping reference');
+      if (data.procedures.size !== 6366 || data.specialties.length !== 119 ||
+          data.diagnoses.length !== 1268 || data.classPrices.size !== 115) {
+        throw new Error('Incomplete ADOC v2.0 mapping/price reference');
       }
       state = data;
       return state;
     })();
     try { return await loading; } finally { loading = null; }
+  }
+
+  // Metadata only: no contractual multipliers, event pricing or eligibility
+  // decisions are calculated from these raw adjuster factors.
+  function lookupClassPrice(code) {
+    const row = state?.classPrices.get(normalize(code));
+    if (!row) return null;
+    const factor = value => value === 'N/A' || value === '' || value == null
+      ? null : Number(value);
+    return {
+      description: row[0], basePriceAED: factor(row[1]),
+      paediatric: factor(row[2]), senior: factor(row[3]),
+      newPatient: factor(row[4]), telemedicine: factor(row[5]),
+      followup8to14Days: factor(row[6])
+    };
   }
 
   function lookupCpt(code, isPhysicianLed) {
@@ -126,7 +144,7 @@
   }
 
   root.AdocV2Reference = Object.freeze({
-    load,lookupCpt,lookupSpecialty,lookupDiagnosis,suggestClass,
+    load,lookupClassPrice,lookupCpt,lookupSpecialty,lookupDiagnosis,suggestClass,
     decodeProcedureRuns,get loaded() {return !!state;}
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = root.AdocV2Reference;
