@@ -33,7 +33,7 @@
 
   const EFFECTIVE_DATE_KEY = '2027-01-01';
   const ADOC_ACTIVITY_TYPE = '11';
-  const ADOC_CODE_PATTERN = /^[PCSDM]\\d{2}$/i;
+  const ADOC_CODE_PATTERN = /^[PCSDM]\d{2}$/i;
 
   // ADOC v2.0 Classification Mapping Tool / Price List supplied by the user.
   // Each series is consecutive in v2.0. Keep this registry version-specific;
