@@ -7,6 +7,10 @@ on:
       - 'js/vendor/bootstrap-5.3.2.bundle.min.js'
       - 'js/checker_tooths.js'
       - 'js/checker_observations.js'
+      - 'js/adoc_validation_shared.js'
+      - 'js/adoc_v2_reference.js'
+      - 'data/adoc_v2_*.gz.b64'
+      - 'scripts/test_adoc_v2_reference.cjs'
       - 'js/checker_schema.js'
       - 'js/medical_validation_shared.js'
       - 'scripts/run_new_checker_tests.js'
@@ -27,7 +31,9 @@ jobs:
           grep -q '../css/vendor/bootstrap-5.3.2.min.css' html/unified_checker.html
           grep -q '../js/vendor/bootstrap-5.3.2.bundle.min.js' html/unified_checker.html
       - name: Syntax checks
-        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js
+        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc_validation_shared.js && node --check js/adoc_v2_reference.js && node --check scripts/test_adoc_v2_reference.cjs
+      - name: Verify ADOC v2.0 classes, prices, mappings and activation gate
+        run: node scripts/test_adoc_v2_reference.cjs
       - name: Verify 71209 dependency error wording in both checkers
         run: CHECKER_TEST_FILTER='Dental dependency 71209 missing 71201 wording' node scripts/run_new_checker_tests.js
       - name: Verify redundant EID confirmation suppression
