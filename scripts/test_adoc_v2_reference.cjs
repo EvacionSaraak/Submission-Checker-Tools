@@ -67,6 +67,15 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
     assert.equal(adoc.getClassificationFramework(claim,{claimTypeMode:'MEDICAL'}).active,false);
   }
 
+  for(const start of ['', '31/12/2026 23:00']) {
+    const endAfterGoLive=makeClaim({start,activityCode:'M04',activityType:'3'});
+    endAfterGoLive.getElementsByTagName('Encounter')[0].children.push({
+      tagName:'End',textContent:'02/01/2027 09:00'
+    });
+    assert.equal(adoc.getScopeDecision(endAfterGoLive,{claimTypeMode:'MEDICAL'}).active,false,
+      'An end date in 2027 cannot enable ADOC without a qualifying start date');
+  }
+
   const oldFetch=globalThis.fetch;
   globalThis.fetch=async uri=>{
     const data=fs.readFileSync(path.resolve(__dirname,uri));
