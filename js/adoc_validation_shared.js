@@ -148,9 +148,11 @@
 
   function getEncounterDateKey(claim) {
     const encounter = getEncounter(claim);
+    // Use the service's START date for the 01-Jan-2027 gate. An end date
+    // after go-live does not make an encounter which started earlier eligible.
+    // Do not activate ADOC on an unverified/missing start date.
     return parseDateKey(
       directText(encounter, 'Start') ||
-      directText(encounter, 'End') ||
       directText(claim, 'EncounterStart')
     );
   }
