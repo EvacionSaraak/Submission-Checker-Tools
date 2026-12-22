@@ -77,6 +77,19 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
     assert.equal(loaded.procedures.size,6366,'All 6366 procedure entries must load');
     assert.equal(loaded.specialties.length,119,'All 119 specialty mappings must load');
     assert.equal(loaded.diagnoses.length,1268,'All 1268 diagnosis mappings must load');
+    assert.equal(loaded.classPrices.size,115,'All 115 class price records must load');
+    for (const code of adoc.VALID_CLASS_CODES) {
+      const price=reference.lookupClassPrice(code);
+      assert(price && typeof price.description==='string',
+        'Missing price or description reference for '+code);
+      assert.equal(price.basePriceAED,adoc.getAdocBasePrice(code),
+        'Price reference must agree with class registry for '+code);
+    }
+    assert.equal(reference.lookupClassPrice('C03').newPatient,1.33);
+    assert.equal(reference.lookupClassPrice('C03').basePriceAED,241.03);
+    assert.equal(reference.lookupClassPrice('S30').basePriceAED,null);
+    assert.equal(reference.lookupClassPrice('D05').basePriceAED,0);
+    assert.equal(reference.lookupClassPrice('S55'),null);
     assert.equal(reference.lookupCpt('85025',true),'D05');
     assert.equal(reference.lookupCpt('85025',false),'D05');
     assert.equal(reference.lookupCpt('76830',true),'D01');
@@ -119,5 +132,5 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
   } finally {
     globalThis.fetch=oldFetch;
   }
-  console.log('PASS: ADOC v2.0 registry, base prices and 6366/119/1268 mappings; only post-2027 -AD claims are validated; event counting and contracted prices untouched.');
+  console.log('PASS: ADOC v2.0 registry, base prices and 6366/119/1268 mappings and 115 pricing references; only post-2027 -AD claims are validated; event counting and contracted prices untouched.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
