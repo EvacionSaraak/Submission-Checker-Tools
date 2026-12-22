@@ -333,6 +333,31 @@
     };
   }
 
+  // Mapping workbook classifies CPT activity lines, NOT complete billable
+  // events. Expose the suggested physician/non-physician classes for review,
+  // but never mark the reported ADOC class wrong without Counting Rules and
+  // proof of the event-leading clinician and predominant diagnosis.
+  function getClassificationFramework(claim, options = {}) {
+    const scope = getScopeDecision(claim, options);
+    if (!scope.active || !scope.applicable) {
+      return { active: scope.active, applicable: false, loaded: false, mappings: [] };
+    }
+    const reference = root.AdocV2Reference;
+    const loaded = Boolean(reference && reference.loaded);
+    const mappings = loaded ? getActivities(claim).map(getActivityInfo)
+      .filter(activity => !isAdocActivity(activity))
+      .map(activity => ({
+        activityID: activity.id,
+        cpt: activity.code,
+        mapping: reference.lookupCpt(activity.code)
+      }))
+      .filter(row => row.mapping !== null) : [];
+    return {
+      active: true, applicable: true, loaded, mappings,
+      advisoryOnly: true, source: 'ADOC v2.0 Classification Mapping Tool'
+    };
+  }
+
   function getPricingFramework(claim, options = {}) {
     const scope = getScopeDecision(claim, options);
     if (!scope.active) return { active: false, activities: [], pending: DOH_PENDING.pricing };
@@ -380,6 +405,7 @@
     getObservationFramework,
     getClinicianFramework,
     getPricingFramework,
+    getClassificationFramework,
     validateCountingDocument
   });
 
