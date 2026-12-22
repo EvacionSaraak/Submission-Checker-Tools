@@ -33,24 +33,42 @@
 
   const EFFECTIVE_DATE_KEY = '2027-01-01';
   const ADOC_ACTIVITY_TYPE = '11';
-  const ADOC_CODE_PATTERN = /^[PCSD]\d{2}$/i;
+  const ADOC_CODE_PATTERN = /^[PCSDM]\\d{2}$/i;
 
-  // ADOC v1.4 class registry from the Definitions Manual table of contents.
-  // P12 (Renal dialysis) and C52 (Breast) were removed in v1.3 and are
-  // intentionally absent. This validates class existence only; it does not
-  // infer class assignment from CPT, diagnosis, specialty or free text.
-  const VALID_CLASS_CODES = new Set([
-    'P01','P02','P03','P04','P05','P06','P07','P08','P09','P10','P11','P13','P14','P15',
-    'C01','C02','C03','C04','C05','C06','C07','C08','C09','C10','C11','C12','C13','C14',
-    'C15','C16','C17','C18','C19','C20','C21','C22','C23','C24','C25','C26','C27','C28',
-    'C29','C30','C31','C32','C33','C34','C35','C36','C37','C38','C39','C40','C41','C42',
-    'C43','C44','C45','C46','C47','C48','C49','C50','C51','C53','C54','C55',
-    'S01','S02','S03','S04','S05','S06','S07','S08','S09','S10','S11','S12','S13','S14',
-    'S15','S16','S17','S18','S19','S20','S21','S22','S23','S24','S25','S26','S27','S28',
-    'S29','S30','S31','S32','S33','S34','S35','S36','S37','S38','S39','S40','S41','S42',
-    'S43','S44','S45','S46','S47','S48','S49','S50','S51','S52','S53','S54','S55',
-    'D01','D02','D03','D04','D05','D06','D07','D08'
-  ]);
+  // ADOC v2.0 Classification Mapping Tool / Price List supplied by the user.
+  // Each series is consecutive in v2.0. Keep this registry version-specific;
+  // it is never applied to claims without -AD or before 01-Jan-2027.
+  const V2_CLASS_COUNTS = Object.freeze({ P: 17, C: 56, S: 31, D: 7, M: 4 });
+  const VALID_CLASS_CODES = new Set(
+    Object.entries(V2_CLASS_COUNTS).flatMap(([series, count]) =>
+      Array.from({ length: count }, (_, index) =>
+        series + String(index + 1).padStart(2, '0'))
+    )
+  );
+
+  // Base prices in AED from the ADOC v2.0 Price List. These are references,
+  // NOT amounts expected in Activity.Net. Contractual multipliers, adjusters,
+  // groupings and counting are intentionally NOT inferred from this table.
+  // null represents "N/A" (S30/S31); 0 is a defined zero base price.
+  const BASE_PRICE_SERIES = Object.freeze({
+    P: '400 1688.39 592.39 1971.54 791.56 428.41 268.98 737.82 932.28 3669.06 5313.38 814.49 444.08 523.89 800.92 3415.64 853.11',
+    C: '188.78 182.92 241.03 195.35 152.53 138.85 340.5 302.52 316.98 388.98 215 274.5 523.06 221.19 277.56 416.12 132.23 271.22 296.31 221.48 188.88 387.54 160.71 234.37 265.10 294.27 424.07 679.81 604.66 221.87 279.31 274.38 290.41 196.09 233.95 309.08 272.48 336.62 302.67 302.36 151.12 129.77 190.61 345.10 352.33 253.09 281.03 318.32 107.35 242.94 366.06 293.05 481.37 416.89 123.94 0',
+    S: '178.17 257.32 212.43 267.04 289.96 382.78 159.06 390.67 911.55 23.14 182.6 224.26 89 225.69 252.58 215.68 23.81 123.6 87.72 33.65 44.31 204.78 259.95 135.37 171.75 160.9 212.74 104.95 1755.88 N/A N/A',
+    D: '0 0 0 0 0 0 0',
+    M: '261.31 187.04 219.44 4554.58'
+  });
+  const BASE_PRICES = new Map(
+    Object.entries(BASE_PRICE_SERIES).flatMap(([series, raw]) =>
+      raw.split(' ').map((value, index) => [
+        series + String(index + 1).padStart(2, '0'),
+        value === 'N/A' ? null : Number(value)
+      ])
+    )
+  );
+  function getAdocBasePrice(code) {
+    const key = normalizeUpper(code);
+    return BASE_PRICES.has(key) ? BASE_PRICES.get(key) : undefined;
+  }
 
   const IN_SCOPE_ENCOUNTER_TYPES = new Set(['1', '10', '103']);
   const SELF_PAY_MARKERS = new Set(['CASH', 'SELF', 'SELFPAY', 'SELF PAY', 'SELF-PAY']);
@@ -72,8 +90,8 @@
       'Rules for specialties that legitimately span multiple ADOC classes.'
     ],
     pricing: [
-      'Final ADOC Price List.',
-      'All class base prices, adjusters, payer-specific exceptions, rounding and patient-share rules.',
+      'The v2.0 base prices are available for lookup; full contracted prices still require external evidence.',
+      'Evidence and rules for applying v2.0 adjusters, contractual multipliers, rounding and patient-share.',
       'Final Counting Rules governing highest-priced same-series selection and zero-value secondary classes.'
     ],
     counting: [
@@ -230,7 +248,7 @@
       remark,
       activityID: extra.activityID || '',
       code: extra.code || '',
-      source: 'ADOC v1.4 framework'
+      source: 'ADOC v2.0 class registry (existing 2027 scope)'
     };
   }
 
@@ -243,7 +261,7 @@
     const adocActivities = activities.filter(isAdocActivity);
     if (!adocActivities.length) return findings;
 
-    // Dental and self-pay are explicitly outside ADOC v1.4.
+    // Dental and self-pay remain excluded under the existing ADOC scope.
     if (!scope.applicable) {
       const label = scope.reason === 'dental-excluded'
         ? 'Dental services'
@@ -260,7 +278,7 @@
     if (!scope.encounterTypeInScope) {
       findings.push(finding(
         'ADOC_ENCOUNTER_SCOPE',
-        `ADOC activity is not valid for Encounter Type ${scope.encounterType || '(blank)'}. ADOC v1.4 allows outpatient Encounter Types 1, 10 and 103.`
+        `ADOC activity is not valid for Encounter Type ${scope.encounterType || '(blank)'}. Existing ADOC scope permits outpatient Encounter Types 1, 10 and 103.`
       ));
     }
 
@@ -268,7 +286,7 @@
       if (activity.type === ADOC_ACTIVITY_TYPE && !isAdocCode(activity.code)) {
         findings.push(finding(
           'ADOC_CODE_FORMAT',
-          `Activity Type 11 requires an ADOC class code in the form Pxx, Cxx, Sxx or Dxx; found "${activity.code || '(blank)'}".`,
+          `Activity Type 11 requires an ADOC class code in the form Pxx, Cxx, Sxx, Dxx or Mxx; found "${activity.code || '(blank)'}".`,
           activity
         ));
       }
@@ -276,7 +294,7 @@
       if (isAdocCode(activity.code) && !VALID_CLASS_CODES.has(activity.code)) {
         findings.push(finding(
           'ADOC_UNKNOWN_CLASS',
-          `ADOC class ${activity.code} is not defined in Definitions Manual v1.4.`,
+          `ADOC class ${activity.code} is not listed in the uploaded ADOC v2.0 reference.`,
           activity
         ));
       }
@@ -322,7 +340,11 @@
       active: true,
       applicable: scope.applicable,
       activities: getActivities(claim).map(getActivityInfo).filter(isAdocActivity),
-      pending: DOH_PENDING.pricing
+      pending: DOH_PENDING.pricing,
+      basePrices: Object.fromEntries(getActivities(claim).map(getActivityInfo)
+        .filter(isAdocActivity)
+        .filter(activity => VALID_CLASS_CODES.has(activity.code))
+        .map(activity => [activity.code, getAdocBasePrice(activity.code)]))
     };
   }
 
@@ -341,6 +363,8 @@
     ADOC_ACTIVITY_TYPE,
     ADOC_CODE_PATTERN,
     VALID_CLASS_CODES,
+    V2_CLASS_COUNTS,
+    getAdocBasePrice,
     IN_SCOPE_ENCOUNTER_TYPES,
     DOH_PENDING,
     parseDateKey,
