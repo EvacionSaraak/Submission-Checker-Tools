@@ -245,6 +245,6 @@
   if(typeof window!=='undefined')window.runExclusionCheck=runExclusionCheck;
   if(typeof module!=='undefined'&&module.exports)module.exports={
     getDirectChildrenByLocalName,getDirectChildText,extractClaimDiagnoses,
-    sanitizeForHTML
+    sanitizeForHTML,renderExclusionResultsTable
   };
 })();
