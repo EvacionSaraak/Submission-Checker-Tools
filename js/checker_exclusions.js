@@ -116,8 +116,8 @@
       '<td>Local FY2027</td></tr>';
     table.innerHTML = '<caption style="caption-side:top">ICD-10-CM FY2027 local reference. '+
       'Excludes1 is a coding review; Excludes2 does not prevent reporting both conditions. '+
-      'Underlined code = external Smart ICD-10 tabular page opened; not a verified response. '+
-      'Only diagnosis codes are copied; claim data is never sent.</caption>'+
+      'Underlined code = Smart ICD-10 lookup attempted or opened; read the status for verification. '+
+      'Only diagnosis codes are sent; claim data is never sent.</caption>'+
       '<thead><tr><th>Claim ID</th><th>Status</th><th>Diagnosis 1</th>'+
       '<th>Diagnosis 2</th><th>Rule Type</th><th>Remarks</th><th>Lookup</th></tr></thead>'+
       '<tbody>'+body+'</tbody>';
@@ -226,13 +226,76 @@
               });
             }
           });
+          // Only unresolved local codes are sent to the public PHP endpoint.
+          // The remote 2025 data is advisory and cannot override FY2027.
+          // A browser may block cross-origin fetch (CORS); fall back to the
+          // existing direct tabular link without claiming remote verification.
+          const remote=window.IcdSmartFallback;
+          const pending=Array.from(new Set(rows.filter(r=>r.externalCode)
+            .map(r=>normalizedCode(r.externalCode)))).slice(0,40);
+          let remoteChecked=0,remoteBlocked=false,remoteMatches=0;
+          if(remote && pending.length) {
+            for(const code of pending) {
+              externalOpened.add(code); // Underline every ICD actually queried.
+              let result;
+              try {
+                result=await remote.lookup(code);
+                remoteChecked++;
+              } catch(error) {
+                remoteBlocked=true;
+                console.warn('[EXCLUSION] Smart ICD-10 remote lookup unavailable; manual link remains.',error);
+                break; // Avoid repeated requests to a CORS-blocked service.
+              }
+              const targetRows=rows.filter(r=>normalizedCode(r.externalCode)===code);
+              for(const targetRow of targetRows) {
+                const claim=claims.find((item,index)=>
+                  (getDirectChildText(item,'ID')||'Unknown-'+(index+1))===targetRow.claimId);
+                if(!claim)continue;
+                const dx=extractClaimDiagnoses(claim);
+                const matching=[];
+                for(const other of dx) {
+                  if(normalizedCode(other.code)===code)continue;
+                  for(const note of result.notes) {
+                    if(remote.targetMatches(note.target,other.code,note.prefix)) {
+                      matching.push({other:other.code,note});
+                    }
+                  }
+                }
+                if(matching.length){
+                  for(const item of matching) {
+                    remoteMatches++;
+                    rows.push({
+                      claimId:targetRow.claimId,status:item.note.ruleType==='Excludes1'?'Review':'Info',
+                      diagnosis1:code,diagnosis2:item.other,ruleType:item.note.ruleType,
+                      source:'Smart ICD-10 2025 (advisory)',
+                      remarks:item.note.noteText+
+                        ' (2025 external reference; confirm against FY2027 before acting.)'
+                    });
+                  }
+                }
+                targetRow.status='Externally checked (2025)';
+                targetRow.remarks='Smart ICD-10 2025 returned '+result.notes.length+
+                  ' linked exclusion note(s). '+(matching.length?
+                  matching.length+' matching diagnosis rule(s) shown separately.':
+                  'No linked rule matched another diagnosis in this claim.')+
+                  ' Local FY2027 remains authoritative.';
+              }
+            }
+          }
+          const pendingCount=Math.max(0,
+            Array.from(new Set(rows.filter(r=>r.externalCode)
+              .map(r=>normalizedCode(r.externalCode)))).length-pending.length);
           if(status) status.textContent=
             'Claims checked: '+claims.length+
             ' | Excludes1 pairs for review: '+ex1+
             ' | Excludes2 informational pairs: '+ex2+
             ' | Codes needing external review: '+unverified+
             ' | Source: '+engine.RELEASE+
-            '. External Smart ICD-10 is manual only; no verified API is available.';
+            ' | Smart ICD-10 2025 responses: '+remoteChecked+
+            ' | Remote advisory matches: '+remoteMatches+
+            (remoteBlocked?' | Automatic remote access blocked; manual links available.':'')+
+            (pendingCount?' | '+pendingCount+' additional codes require manual review.':'')+
+            '. Only ICD codes are submitted to Smart ICD-10.';
           resolve(renderExclusionResultsTable(rows,{
             claimsChecked:claims.length,reviewClaims:reviewClaims.size,ex1,ex2,unverified
           }));
