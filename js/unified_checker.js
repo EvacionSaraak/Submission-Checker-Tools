@@ -1016,6 +1016,15 @@
           };
         });
         console.log(`[CHECK-ALL] Re-attached ${buttons.length} event listeners for schema checker`);
+      } else if (checkerName === 'exclusion') {
+        // Check All clones the exclusion table, which loses its click listener.
+        // Rebind only on the clone; do not make a global document handler that
+        // could trigger duplicate lookups on the original checker result.
+        if (typeof window.attachExclusionLookupButtons === 'function') {
+          const table = clonedTable.matches?.('table') ? clonedTable
+            : clonedTable.querySelector('table');
+          if (table) window.attachExclusionLookupButtons(table);
+        }
       } else if (checkerName === 'elig') {
         // Eligibility detail buttons carry a stable detail ID. The Eligibility
         // checker registers one delegated document-level click handler, so the
