@@ -225,7 +225,7 @@
             for(const code of missing) {
               unverified++;
               rows.push({
-                claimId,status:'Unverified',diagnosis1:code,diagnosis2:'-',
+                claimId,claimIndex:index,status:'Unverified',diagnosis1:code,diagnosis2:'-',
                 ruleType:'External review',externalCode:code,
                 remarks:incomplete.has(code)?
                   'This ICD has an exclusion note with a reference that the local parser cannot reliably interpret. Open Smart ICD-10 for manual confirmation.':
@@ -238,37 +238,50 @@
           // A browser may block cross-origin fetch (CORS); fall back to the
           // existing direct tabular link without claiming remote verification.
           const remote=window.IcdSmartFallback;
-          const pending=Array.from(new Set(rows.filter(r=>r.externalCode)
-            .map(r=>normalizedCode(r.externalCode)))).slice(0,40);
-          let remoteChecked=0,remoteBlocked=false,remoteMatches=0;
+          const allUnresolved=Array.from(new Set(rows.filter(r=>r.externalCode)
+            .map(r=>normalizedCode(r.externalCode))));
+          // Cap remote traffic per run. One probe first avoids issuing many
+          // requests when Chrome blocks the third-party domain via CORS.
+          const pending=allUnresolved.slice(0,12);
+          let remoteChecked=0,remoteBlocked=false,remoteMatches=0,remoteAttempted=0;
           if(remote && pending.length) {
-            for(const code of pending) {
-              externalOpened.add(code); // Underline every ICD actually queried.
-              let result;
-              try {
-                result=await remote.lookup(code);
+            let firstBatch=true;
+            for(let offset=0;offset<pending.length;) {
+              const batch=pending.slice(offset,offset+(firstBatch?1:4));
+              firstBatch=false;
+              offset+=batch.length;
+              batch.forEach(code=>externalOpened.add(code));
+              remoteAttempted+=batch.length;
+              const responses=await Promise.all(batch.map(async code=>{
+                try { return {code,result:await remote.lookup(code)}; }
+                catch(error) { return {code,error}; }
+              }));
+              for(const response of responses) {
+                const {code,result,error}=response;
+                if(error) {
+                  remoteBlocked=true;
+                  console.warn('[EXCLUSION] Smart ICD-10 lookup unavailable; manual link remains.',error);
+                  continue;
+                }
                 remoteChecked++;
-              } catch(error) {
-                remoteBlocked=true;
-                console.warn('[EXCLUSION] Smart ICD-10 remote lookup unavailable; manual link remains.',error);
-                break; // Avoid repeated requests to a CORS-blocked service.
-              }
-              const targetRows=rows.filter(r=>normalizedCode(r.externalCode)===code);
-              for(const targetRow of targetRows) {
-                const claim=claims.find((item,index)=>
-                  (getDirectChildText(item,'ID')||'Unknown-'+(index+1))===targetRow.claimId);
-                if(!claim)continue;
-                const dx=extractClaimDiagnoses(claim);
-                const matching=[];
-                for(const other of dx) {
-                  if(normalizedCode(other.code)===code)continue;
-                  for(const note of result.notes) {
-                    if(remote.targetMatches(note.target,other.code,note.prefix)) {
+                const targetRows=rows.filter(r=>normalizedCode(r.externalCode)===code);
+                for(const targetRow of targetRows) {
+                  // Match by original claim position. Duplicate IDs or
+                  // unnumbered XML claims must never inherit another claim's DX.
+                  const claim=claims[targetRow.claimIndex];
+                  if(!claim)continue;
+                  const matching=[];
+                  const seenMatches=new Set();
+                  for(const other of extractClaimDiagnoses(claim)) {
+                    if(normalizedCode(other.code)===code)continue;
+                    for(const note of result.notes) {
+                      if(!remote.targetMatches(note.target,other.code,note.prefix))continue;
+                      const matchKey=normalizedCode(other.code)+'|'+note.ruleType+'|'+note.target;
+                      if(seenMatches.has(matchKey))continue;
+                      seenMatches.add(matchKey);
                       matching.push({other:other.code,note});
                     }
                   }
-                }
-                if(matching.length){
                   for(const item of matching) {
                     remoteMatches++;
                     rows.push({
@@ -279,19 +292,18 @@
                         ' (2025 external reference; confirm against FY2027 before acting.)'
                     });
                   }
+                  targetRow.status='Externally checked (2025)';
+                  targetRow.remarks='Smart ICD-10 2025 returned '+result.notes.length+
+                    ' linked exclusion note(s). '+(matching.length?
+                    matching.length+' matching diagnosis rule(s) shown separately.':
+                    'No linked rule matched another diagnosis in this claim.')+
+                    ' Local FY2027 remains authoritative.';
                 }
-                targetRow.status='Externally checked (2025)';
-                targetRow.remarks='Smart ICD-10 2025 returned '+result.notes.length+
-                  ' linked exclusion note(s). '+(matching.length?
-                  matching.length+' matching diagnosis rule(s) shown separately.':
-                  'No linked rule matched another diagnosis in this claim.')+
-                  ' Local FY2027 remains authoritative.';
               }
+              if(remoteBlocked)break;
             }
           }
-          const pendingCount=Math.max(0,
-            Array.from(new Set(rows.filter(r=>r.externalCode)
-              .map(r=>normalizedCode(r.externalCode)))).length-pending.length);
+          const pendingCount=Math.max(0,allUnresolved.length-remoteAttempted);
           if(status) status.textContent=
             'Claims checked: '+claims.length+
             ' | Excludes1 pairs for review: '+ex1+
