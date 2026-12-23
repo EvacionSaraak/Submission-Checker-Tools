@@ -8,6 +8,13 @@ const root=path.resolve(__dirname,'..');
 const ex1=fs.readFileSync(path.join(root,'data/icd10cm_fy2027_excludes1.csv'),'utf8');
 const ex2=fs.readFileSync(path.join(root,'data/icd10cm_fy2027_excludes2.csv'),'utf8');
 const data=local.compileRecords(ex1,ex2);
+const index=fs.readFileSync(path.join(root,'data/icd10cm_fy2027_reportable_codes.txt'),'utf8');
+data.reportableCodes=new Set(index.split(/\r?\n/).filter(row=>row&&!row.startsWith('#')));
+assert.equal(data.reportableCodes.size,74879);
+assert(data.reportableCodes.has('F458'));
+assert(data.reportableCodes.has('Z0000'));
+assert.equal(local.compareDiagnoses([{type:'Principal',code:'Z00.00'}],data).noLocalNotes.length,0,
+  'Existing code with no relevant exclusion must not be sent to remote lookup');
 assert.equal(data.counts.Excludes1,5411);
 assert.equal(data.counts.Excludes2,2529);
 assert.equal(local.RELEASE,'FY2027 (October 1, 2026)');
@@ -33,7 +40,7 @@ assert(!matched('N76.0','N95.2','Excludes1'),'Excludes2 must not be promoted to 
 const x=compare('N76.0','O03.9').findings.find(row=>row.ruleType==='Excludes1');
 assert.equal(x.status,'Review');
 assert.equal(x.inheritedFrom,'Block N70-N77');
-assert(compare('Z99.99','F45.8').noLocalNotes.includes('Z99.99'),
+assert(compare('ZZZ999','F45.8').noLocalNotes.includes('ZZZ999'),
   'No local notes should be explicitly distinguished from verified conflicts');
 // A code with a free-text reference but no reliably parsed target is
 // not silently cleared by the matcher.
@@ -74,7 +81,9 @@ const button={
 table.handlers.click({target:{closest(){return button;}}});
 assert.equal(table.testCell.style.textDecoration,'underline');
 assert.equal(urls.length,1);
-assert.equal(urls[0][0],'https://smarticd10.health.belgium.be/default.php#!tabular/2025/N760');
-assert(!urls[0][0].includes('TEST1') && urls[0][0].endsWith('/N760'),
+assert.equal(urls[0][0],'https://smarticd10.health.belgium.be/default.php#!tabular/2025/N76.0');
+assert(!urls[0][0].includes('TEST1') && urls[0][0].endsWith('/N76.0'),
   'External lookup must use exact ICD in fragment, never send claim data');
-console.log('PASS FY2027: 5,411 Excludes1 and 2,529 Excludes2 entries, inherited matches, safe external manual lookup and underlining.');
+renderer.attachExclusionLookupButtons(table);
+assert.equal(Object.keys(table.handlers).length,1,'Do not add duplicate lookup listeners');
+console.log('PASS FY2027: full code index, inherited matching, manual lookup and cloned-table handler support.');
