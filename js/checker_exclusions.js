@@ -59,7 +59,7 @@
 
 
   // Only a verified public lookup endpoint could support machine-checked
-  // remote results. The Belgian site currently exposes no verified API.
+  // remote results. The Belgian site exposes tabular.php; cross-origin access is not guaranteed.
   // Opening it here is a manual fallback; ICD codes only, never full XML,
   // claim identifiers, patient demographics or clinical history.
   const externalOpened = new Set();
@@ -76,6 +76,7 @@
     return engine ? engine.normalize(value) : String(value || '').toUpperCase().replace(/\./g,'').trim();
   }
 
+  const boundTables=new WeakSet();
   function renderExclusionResultsTable(rows, summary = {}) {
     const table = document.createElement('table');
     table.className = 'table table-striped table-bordered';
@@ -91,7 +92,7 @@
         '>' + escaped + '</span>';
     };
     const renderRow=row=>{
-      const rowClass=row.ruleType==='Excludes1'?'table-danger' :
+      const rowClass=row.ruleType==='Excludes1'?'table-warning' :
         row.status==='Unverified'?'table-warning' :
         row.ruleType==='Excludes2'?'table-info':'';
       const lookupButton=row.externalCode
@@ -122,6 +123,13 @@
       '<th>Diagnosis 2</th><th>Rule Type</th><th>Remarks</th><th>Lookup</th></tr></thead>'+
       '<tbody>'+body+'</tbody>';
 
+    attachExclusionLookupButtons(table);
+    return table;
+  }
+
+  function attachExclusionLookupButtons(table) {
+    if(!table || boundTables.has(table))return;
+    boundTables.add(table);
     table.addEventListener('click',event=>{
       const button=event.target && event.target.closest
         ? event.target.closest('button[data-smart-lookup]') : null;
@@ -133,8 +141,9 @@
       // Smart ICD-10's published client script routes direct tabular lookups
       // through #!tabular/2025/CODE, then calls tabular.php itself. URL
       // fragments are client-side; our app sends no claim/patient details.
+      const formatted=code.length>3?code.slice(0,3)+'.'+code.slice(3):code;
       const smartUrl=window.IcdExclusionLocal.SMART_URL +
-        '#!tabular/2025/' + encodeURIComponent(code);
+        '#!tabular/2025/' + encodeURIComponent(formatted);
       window.open(smartUrl,'_blank','noopener,noreferrer');
       externalOpened.add(code);
       table.querySelectorAll('[data-icd-code]').forEach(cell=>{
@@ -149,8 +158,6 @@
         navigator.clipboard.writeText(code).catch(()=>{});
       }
     });
-
-    return table;
   }
 
   function runExclusionCheck() {
@@ -310,9 +317,12 @@
     });
   }
 
-  if(typeof window!=='undefined')window.runExclusionCheck=runExclusionCheck;
+  if(typeof window!=='undefined'){
+    window.runExclusionCheck=runExclusionCheck;
+    window.attachExclusionLookupButtons=attachExclusionLookupButtons;
+  }
   if(typeof module!=='undefined'&&module.exports)module.exports={
     getDirectChildrenByLocalName,getDirectChildText,extractClaimDiagnoses,
-    sanitizeForHTML,renderExclusionResultsTable
+    sanitizeForHTML,renderExclusionResultsTable,attachExclusionLookupButtons
   };
 })();
