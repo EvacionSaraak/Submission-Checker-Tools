@@ -10,7 +10,8 @@
   const SMART_URL = 'https://smarticd10.health.belgium.be/default.php';
   const LOCAL_FILES = Object.freeze({
     Excludes1: '../data/icd10cm_fy2027_excludes1.csv',
-    Excludes2: '../data/icd10cm_fy2027_excludes2.csv'
+    Excludes2: '../data/icd10cm_fy2027_excludes2.csv',
+    reportableCodes: '../data/icd10cm_fy2027_reportable_codes.txt'
   });
   const CHAPTER_RANGES = Object.freeze({
     1:['A00','B99'],2:['C00','D49'],3:['D50','D89'],4:['E00','E89'],
@@ -84,7 +85,7 @@
     if(!validCode(code))return null;
     if(token.endsWith('-') || code.length===3)
       return value => norm(value).startsWith(code);
-    return value => norm(value)===code || norm(value).startsWith(code);
+    return value => norm(value)===code;
   }
 
   function compileRecords(ex1Csv,ex2Csv) {
@@ -156,9 +157,13 @@
       }
     }
     return {findings,
-      // Absence of an Excludes note is NOT proof that an ICD is invalid,
-      // and a local note-free code cannot be assumed to be a "valid pair".
-      noLocalNotes:unique.filter(d=>notes.get(d.code).length===0).map(d=>d.display),
+      // The FY2027 code index distinguishes known, note-free reportable codes
+      // from unknown ICDs. Neither absence of notes nor presence in the index
+      // establishes clinical compatibility with every other ICD.
+      // A reportable FY2027 code without exclusion notes is locally known.
+      // Never submit it to a third party merely because it has no notes.
+      noLocalNotes:unique.filter(d=>!data.reportableCodes?.has(d.code) &&
+        notes.get(d.code).length===0).map(d=>d.display),
       incompleteReferences:unique.filter(d=>notes.get(d.code).some(n=>n.hasUnparsed)).map(d=>d.display),
       release:RELEASE};
   }
@@ -170,9 +175,12 @@
         const r=await fetch(path,{cache:'force-cache'});
         if(!r.ok)throw new Error('ICD local reference HTTP '+r.status);
         return r.text();
-      })).then(([ex1,ex2])=>{
+      })).then(([ex1,ex2,allCodes])=>{
         const data=compileRecords(ex1,ex2);
-        if(data.counts.Excludes1!==5411 || data.counts.Excludes2!==2529)
+        data.reportableCodes=new Set(allCodes.split(/\r?\n/)
+          .filter(code=>code && !code.startsWith('#')));
+        if(data.reportableCodes.size!==74879 ||
+            data.counts.Excludes1!==5411 || data.counts.Excludes2!==2529)
           throw new Error('Incomplete ICD-10-CM FY2027 local reference');
         return data;
       }).catch(err=>{datasetPromise=null;throw err;});
