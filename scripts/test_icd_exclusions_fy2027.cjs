@@ -43,7 +43,7 @@ const unusual=local.compareDiagnoses([
 assert(unusual.incompleteReferences.includes('N76.82'));
 
 // The UI must not send XML or patient/claim data to a third party.
-// A click only opens the verified homepage URL and underlines the
+// A click opens the site's documented ICD tabular fragment and underlines the
 // ICD for which the manual lookup page was opened.
 const table={
   style:{},innerHTML:'',handlers:{},
@@ -74,7 +74,7 @@ const button={
 table.handlers.click({target:{closest(){return button;}}});
 assert.equal(table.testCell.style.textDecoration,'underline');
 assert.equal(urls.length,1);
-assert.equal(urls[0][0],'https://smarticd10.health.belgium.be/default.php');
-assert(!urls[0][0].includes('TEST1') && !urls[0][0].includes('N760'),
-  'External lookup should not fabricate a query parameter or send claim data');
+assert.equal(urls[0][0],'https://smarticd10.health.belgium.be/default.php#!tabular/2025/N760');
+assert(!urls[0][0].includes('TEST1') && urls[0][0].endsWith('/N760'),
+  'External lookup must use exact ICD in fragment, never send claim data');
 console.log('PASS FY2027: 5,411 Excludes1 and 2,529 Excludes2 entries, inherited matches, safe external manual lookup and underlining.');
