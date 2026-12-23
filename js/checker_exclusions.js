@@ -97,7 +97,7 @@
       const lookupButton=row.externalCode
         ? '<button type="button" class="btn btn-sm btn-outline-primary" data-smart-lookup="' +
             sanitizeForHTML(normalizedCode(row.externalCode)) +
-            '" title="Open external Smart ICD-10 site; code is copied for pasting. Results are not imported automatically.">Open Smart ICD-10</button>'
+            '" title="Open 2025 Smart ICD-10 tabular entry directly. Results are not imported automatically.">Open Smart ICD-10</button>'
         : sanitizeForHTML(row.source || 'Local FY2027');
       return '<tr class="' + rowClass + '">'+
         '<td class="claim-id-cell">' + sanitizeForHTML(row.claimId) + '</td>'+
@@ -116,7 +116,7 @@
       '<td>Local FY2027</td></tr>';
     table.innerHTML = '<caption style="caption-side:top">ICD-10-CM FY2027 local reference. '+
       'Excludes1 is a coding review; Excludes2 does not prevent reporting both conditions. '+
-      'Underlined code = external Smart ICD-10 page opened for manual lookup; not a verified response. '+
+      'Underlined code = external Smart ICD-10 tabular page opened; not a verified response. '+
       'Only diagnosis codes are copied; claim data is never sent.</caption>'+
       '<thead><tr><th>Claim ID</th><th>Status</th><th>Diagnosis 1</th>'+
       '<th>Diagnosis 2</th><th>Rule Type</th><th>Remarks</th><th>Lookup</th></tr></thead>'+
@@ -130,7 +130,12 @@
       if(!code || !/^[A-Z][A-Z0-9]{2,7}$/.test(code))return;
       // Only a user gesture can open the site. No unverified GET query format
       // is invented; the site accepts manual text input.
-      window.open(window.IcdExclusionLocal.SMART_URL,'_blank','noopener,noreferrer');
+      // Smart ICD-10's published client script routes direct tabular lookups
+      // through #!tabular/2025/CODE, then calls tabular.php itself. URL
+      // fragments are client-side; our app sends no claim/patient details.
+      const smartUrl=window.IcdExclusionLocal.SMART_URL +
+        '#!tabular/2025/' + encodeURIComponent(code);
+      window.open(smartUrl,'_blank','noopener,noreferrer');
       externalOpened.add(code);
       table.querySelectorAll('[data-icd-code]').forEach(cell=>{
         if(cell.getAttribute('data-icd-code')===code){
@@ -138,8 +143,8 @@
           cell.style.textUnderlineOffset='2px';
         }
       });
-      button.textContent='Opened — paste code';
-      button.title='External lookup opened. Confirm the result manually on Smart ICD-10.';
+      button.textContent='Opened direct lookup';
+      button.title='Direct 2025 tabular entry opened. Confirm exclusions manually; remote results are not imported.';
       if(navigator?.clipboard?.writeText) {
         navigator.clipboard.writeText(code).catch(()=>{});
       }
