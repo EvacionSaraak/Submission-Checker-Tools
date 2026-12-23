@@ -7,6 +7,10 @@ on:
       - 'js/vendor/bootstrap-5.3.2.bundle.min.js'
       - 'js/checker_tooths.js'
       - 'js/checker_observations.js'
+      - 'js/icd_exclusion_local.js'
+      - 'js/checker_exclusions.js'
+      - 'data/icd10cm_fy2027_*.csv'
+      - 'scripts/test_icd_exclusions_fy2027.cjs'
       - 'js/adoc_validation_shared.js'
       - 'js/adoc_v2_reference.js'
       - 'data/adoc_v2_*.gz.b64'
@@ -31,7 +35,9 @@ jobs:
           grep -q '../css/vendor/bootstrap-5.3.2.min.css' html/unified_checker.html
           grep -q '../js/vendor/bootstrap-5.3.2.bundle.min.js' html/unified_checker.html
       - name: Syntax checks
-        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc_validation_shared.js && node --check js/adoc_v2_reference.js && node --check scripts/test_adoc_v2_reference.cjs
+        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc_validation_shared.js && node --check js/adoc_v2_reference.js && node --check scripts/test_adoc_v2_reference.cjs && node --check js/icd_exclusion_local.js && node --check js/checker_exclusions.js && node --check scripts/test_icd_exclusions_fy2027.cjs
+      - name: Verify FY2027 local ICD exclusions and external lookup underlining
+        run: node scripts/test_icd_exclusions_fy2027.cjs
       - name: Verify ADOC v2.0 classes, prices, mappings and activation gate
         run: node scripts/test_adoc_v2_reference.cjs
       - name: Verify 71209 dependency error wording in both checkers
