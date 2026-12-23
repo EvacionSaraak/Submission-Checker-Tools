@@ -7,6 +7,8 @@ on:
       - 'js/vendor/bootstrap-5.3.2.bundle.min.js'
       - 'js/checker_tooths.js'
       - 'js/checker_observations.js'
+      - 'js/icd_smart_fallback.js'
+      - 'scripts/test_icd_smart_fallback.cjs'
       - 'js/icd_exclusion_local.js'
       - 'js/checker_exclusions.js'
       - 'data/icd10cm_fy2027_*.csv'
@@ -35,7 +37,9 @@ jobs:
           grep -q '../css/vendor/bootstrap-5.3.2.min.css' html/unified_checker.html
           grep -q '../js/vendor/bootstrap-5.3.2.bundle.min.js' html/unified_checker.html
       - name: Syntax checks
-        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc_validation_shared.js && node --check js/adoc_v2_reference.js && node --check scripts/test_adoc_v2_reference.cjs && node --check js/icd_exclusion_local.js && node --check js/checker_exclusions.js && node --check scripts/test_icd_exclusions_fy2027.cjs
+        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc_validation_shared.js && node --check js/adoc_v2_reference.js && node --check scripts/test_adoc_v2_reference.cjs && node --check js/icd_exclusion_local.js && node --check js/checker_exclusions.js && node --check scripts/test_icd_exclusions_fy2027.cjs && node --check js/icd_smart_fallback.js && node --check scripts/test_icd_smart_fallback.cjs
+      - name: Verify Smart ICD-10 PHP response extraction and safe fallback
+        run: node scripts/test_icd_smart_fallback.cjs
       - name: Verify FY2027 local ICD exclusions and external lookup underlining
         run: node scripts/test_icd_exclusions_fy2027.cjs
       - name: Verify ADOC v2.0 classes, prices, mappings and activation gate
