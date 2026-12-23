@@ -2,6 +2,9 @@
 const assert=require('node:assert/strict');
 const smart=require('../js/icd_smart_fallback.js');
 assert.equal(smart.VERSION,'2025');
+assert.equal(smart.dotted('F458'),'F45.8');
+assert.equal(smart.dotted('F45.8'),'F45.8');
+assert.equal(smart.dotted('F82'),'F82');
 assert(smart.targetMatches('G47.63','G4763'));
 assert(!smart.targetMatches('G47.63','G47.62'));
 assert(smart.targetMatches('R00-R99','R51.9'));
@@ -72,5 +75,9 @@ global.fetch=async(url,opts)=>{
  assert.equal(requests[0].opts.credentials,'omit');
  await smart.lookup('F45.8');
  assert.equal(requests.length,1,'Repeated diagnosis should use response cache');
+ const fromXml=await smart.lookup('F458');
+ assert.equal(fromXml.notes.length,2,'Periodless XML code must match dotted response title');
+ assert.equal(requests[1].url,
+   'https://smarticd10.health.belgium.be/tabular.php?Version=2025&Code=F45.8');
  console.log('PASS Smart ICD-10 PHP response format, note matching, safe ICD-only request and cache.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
