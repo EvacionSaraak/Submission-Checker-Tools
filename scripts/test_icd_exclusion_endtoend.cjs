@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 
 function element(tagName,textContent,children=[]) {
-  return {tagName,textContent:textContent||'',children};
+  return {tagName,localName:tagName,nodeName:tagName,textContent:textContent||'',children};
 }
 function makeDx(type,code) {
   return element('Diagnosis','',[
