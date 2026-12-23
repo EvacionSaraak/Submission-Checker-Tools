@@ -10,6 +10,10 @@
   const norm=value=>String(value||'').trim().toUpperCase().replace(/\./g,'');
   const safe=value=>/^[A-Z][A-Z0-9]{2,7}$/.test(norm(value));
   const cache=new Map();
+  const dotted=value=>{
+    const code=norm(value);
+    return code.length>3 ? code.slice(0,3)+'.'+code.slice(3) : code;
+  };
 
   // Returns the tabular HTML's exclusion hyperlinks, preserving whether
   // the note came from the code itself or an inherited parent grouping.
@@ -18,7 +22,7 @@
     if (!payload || typeof payload.title!=='string' ||
         typeof payload.data!=='string' || !payload.data.includes('<table'))
       throw new Error('Unrecognized Smart ICD-10 tabular payload');
-    if (!payload.title.toUpperCase().startsWith(String(sourceCode).toUpperCase()+' '))
+    if (norm(payload.title.split(/\s+/)[0])!==norm(sourceCode))
       throw new Error('Smart ICD-10 returned a different diagnosis');
     if (typeof DOMParser==='undefined')
       throw new Error('HTML parser unavailable');
@@ -72,7 +76,7 @@
     if(cache.has(normalized))return cache.get(normalized);
     const query=new URL('tabular.php',BASE);
     query.searchParams.set('Version',VERSION);
-    query.searchParams.set('Code',normalized);
+    query.searchParams.set('Code',dotted(normalized));
     const work=(async()=>{
       const controller=new AbortController();
       const timeout=setTimeout(()=>controller.abort(),6500);
@@ -92,7 +96,7 @@
   }
 
   root.IcdSmartFallback=Object.freeze({
-    lookup,parseTabular,targetMatches,VERSION,BASE
+    lookup,parseTabular,targetMatches,dotted,VERSION,BASE
   });
   if(typeof module!=='undefined'&&module.exports)module.exports=root.IcdSmartFallback;
 })(typeof window!=='undefined'?window:globalThis);
