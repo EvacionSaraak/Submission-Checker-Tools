@@ -1,0 +1,93 @@
+'use strict';
+const assert=require('node:assert/strict');
+
+function element(tagName,textContent,children=[]) {
+  return {tagName,textContent:textContent||'',children};
+}
+function makeDx(type,code) {
+  return element('Diagnosis','',[
+    element('Type',type),element('Code',code)
+  ]);
+}
+function claim(id,secondary) {
+  return element('Claim','',[
+    element('ID',id),
+    makeDx('Principal','ZZZ999'),
+    makeDx('Secondary',secondary)
+  ]);
+}
+const claims=[claim('DUPLICATE-TEST','G47.63'),claim('DUPLICATE-TEST','F45.8')];
+const documentXml={
+  getElementsByTagName(name){
+    if(name==='Claim')return claims;
+    return [];
+  }
+};
+const status={textContent:''};
+let html='',lookupCount=0,createCount=0;
+global.document={
+  createElement(tag) {
+    assert.equal(tag,'table');
+    createCount++;
+    return {
+      className:'',style:{},
+      set innerHTML(value){html=value;},
+      get innerHTML(){return html;},
+      addEventListener() {},
+      querySelectorAll(){return [];}
+    };
+  },
+  getElementById(id){
+    if(id==='uploadStatus')return status;
+    if(id==='xmlFile')return {files:[{name:'test.xml'}]};
+    return null;
+  }
+};
+global.DOMParser=class {
+  parseFromString(raw,kind){
+    assert.equal(kind,'application/xml');
+    return documentXml;
+  }
+};
+global.FileReader=class {
+  readAsText() {
+    this.onload({target:{result:'<Claim/>'}});
+  }
+};
+global.window={
+  IcdExclusionLocal:{
+    RELEASE:'FY2027 (October 1, 2026)',
+    normalize(code){return String(code||'').replace(/\./g,'').toUpperCase();},
+    async load(){return {};},
+    compareDiagnoses(diagnoses){
+      return {findings:[],noLocalNotes:['ZZZ999'],incompleteReferences:[]};
+    },
+    SMART_URL:'https://smarticd10.health.belgium.be/default.php'
+  },
+  IcdSmartFallback:{
+    async lookup(code) {
+      lookupCount++;
+      assert.equal(code,'ZZZ999');
+      return {notes:[{
+        ruleType:'Excludes1',
+        target:'G47.63',prefix:false,noteText:'Test diagnosis restriction'
+      }]};
+    },
+    targetMatches(target,code){return target===code;}
+  }
+};
+const checker=require('../js/checker_exclusions.js');
+(async()=>{
+  const table=await window.runExclusionCheck();
+  assert(table,'An exclusion table must be rendered');
+  assert.equal(createCount,1);
+  assert.equal(lookupCount,1,'Same unresolved ICD in multiple claims should be queried once');
+  assert.equal((html.match(/Smart ICD-10 2025 \(advisory\)/g)||[]).length,1,
+    'Identical claim IDs must not leak exclusion findings across claims');
+  assert(html.includes('style="text-decoration:underline'),
+    'Every diagnosis submitted to the external lookup must be underlined');
+  assert(html.includes('Externally checked (2025)'),
+    'Successful PHP response should be reported as checked');
+  assert(status.textContent.includes('Remote advisory matches: 1'));
+  console.log('PASS exclusion end-to-end: duplicate IDs, remote dedupe, underlining, advisory-only classification.');
+})().catch(err=>{console.error(err);process.exitCode=1;});
