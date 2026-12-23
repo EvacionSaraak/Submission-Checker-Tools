@@ -57,7 +57,7 @@ global.window={
   IcdExclusionLocal:local,
   open(...args){urls.push(args);}
 };
-global.navigator={clipboard:{writeText(value){assert.equal(value,'N760');return Promise.resolve();}}};
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText(value){assert.equal(value,'N760');return Promise.resolve();}}}});
 const renderer=require('../js/checker_exclusions.js');
 const rendered=renderer.renderExclusionResultsTable([{
   claimId:'TEST1',status:'Unverified',diagnosis1:'N760',
