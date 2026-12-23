@@ -1,0 +1,80 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const local=require('../js/icd_exclusion_local.js');
+
+const root=path.resolve(__dirname,'..');
+const ex1=fs.readFileSync(path.join(root,'data/icd10cm_fy2027_excludes1.csv'),'utf8');
+const ex2=fs.readFileSync(path.join(root,'data/icd10cm_fy2027_excludes2.csv'),'utf8');
+const data=local.compileRecords(ex1,ex2);
+assert.equal(data.counts.Excludes1,5411);
+assert.equal(data.counts.Excludes2,2529);
+assert.equal(local.RELEASE,'FY2027 (October 1, 2026)');
+assert(local.parseCSV('A,B\n1,"a,b"\n2,"a ""quote"""\n').length===3);
+assert.equal(local.parseCSV('A,B\n1,"a,b"\n2,"a ""quote"""\n')[2][1],'a "quote"');
+function compare(a,b) {
+  return local.compareDiagnoses([
+    {type:'Principal',code:a},
+    {type:'Secondary',code:b}
+  ],data);
+}
+function matched(a,b,type) {
+  return compare(a,b).findings.some(row=>row.ruleType===type);
+}
+assert(matched('F45.8','G47.63','Excludes1'),'Direct FY2027 Excludes1');
+assert(matched('F458','G4763','Excludes1'),'Periodless ICD normalization');
+assert(matched('N76.0','O03.9','Excludes1'),'Block N70-N77 -> O00-O07 inherited Excludes1');
+assert(matched('N760','O039','Excludes1'),'Normalized O category range');
+assert(matched('N76.0','O23.41','Excludes1'),'Inherited O23.- prefix');
+assert(matched('N76.0','N95.2','Excludes2'),'Local Excludes2 must remain informational');
+assert(!matched('F45.8','N76.0','Excludes1'),'Unrelated pair must not falsely match');
+assert(!matched('N76.0','N95.2','Excludes1'),'Excludes2 must not be promoted to Excludes1');
+const x=compare('N76.0','O03.9').findings.find(row=>row.ruleType==='Excludes1');
+assert.equal(x.status,'Review');
+assert.equal(x.inheritedFrom,'Block N70-N77');
+assert(compare('Z99.99','F45.8').noLocalNotes.includes('Z99.99'),
+  'No local notes should be explicitly distinguished from verified conflicts');
+// A code with a free-text reference but no reliably parsed target is
+// not silently cleared by the matcher.
+const unusual=local.compareDiagnoses([
+  {type:'Principal',code:'N76.82'}
+],data);
+assert(unusual.incompleteReferences.includes('N76.82'));
+
+// The UI must not send XML or patient/claim data to a third party.
+// A click only opens the verified homepage URL and underlines the
+// ICD for which the manual lookup page was opened.
+const table={
+  style:{},innerHTML:'',handlers:{},
+  addEventListener(name,fn){this.handlers[name]=fn;},
+  querySelectorAll(){return [this.testCell];},
+  testCell:{style:{},getAttribute(name){return name==='data-icd-code'?'N760':'';}}
+};
+global.document={createElement(tag){assert.equal(tag,'table');return table;}};
+const urls=[];
+global.window={
+  IcdExclusionLocal:local,
+  open(...args){urls.push(args);}
+};
+global.navigator={clipboard:{writeText(value){assert.equal(value,'N760');return Promise.resolve();}}};
+const renderer=require('../js/checker_exclusions.js');
+const rendered=renderer.renderExclusionResultsTable([{
+  claimId:'TEST1',status:'Unverified',diagnosis1:'N760',
+  diagnosis2:'-',ruleType:'External review',remarks:'Requires manual check',
+  externalCode:'N760'
+}]);
+assert.equal(rendered,table);
+assert(table.innerHTML.includes('data-smart-lookup="N760"'));
+assert(!table.innerHTML.includes('text-decoration:underline'));
+const button={
+  getAttribute(key){return key==='data-smart-lookup'?'N760':'';},
+  set textContent(value){this._text=value;}
+};
+table.handlers.click({target:{closest(){return button;}}});
+assert.equal(table.testCell.style.textDecoration,'underline');
+assert.equal(urls.length,1);
+assert.equal(urls[0][0],'https://smarticd10.health.belgium.be/default.php');
+assert(!urls[0][0].includes('TEST1') && !urls[0][0].includes('N760'),
+  'External lookup should not fabricate a query parameter or send claim data');
+console.log('PASS FY2027: 5,411 Excludes1 and 2,529 Excludes2 entries, inherited matches, safe external manual lookup and underlining.');
