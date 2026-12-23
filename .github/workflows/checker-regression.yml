@@ -9,6 +9,7 @@ on:
       - 'js/checker_observations.js'
       - 'js/icd_smart_fallback.js'
       - 'scripts/test_icd_smart_fallback.cjs'
+      - 'scripts/test_icd_exclusion_endtoend.cjs'
       - 'js/icd_exclusion_local.js'
       - 'js/checker_exclusions.js'
       - 'js/unified_checker.js'
@@ -39,10 +40,12 @@ jobs:
           grep -q '../css/vendor/bootstrap-5.3.2.min.css' html/unified_checker.html
           grep -q '../js/vendor/bootstrap-5.3.2.bundle.min.js' html/unified_checker.html
       - name: Syntax checks
-        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc_validation_shared.js && node --check js/adoc_v2_reference.js && node --check scripts/test_adoc_v2_reference.cjs && node --check js/icd_exclusion_local.js && node --check js/checker_exclusions.js && node --check scripts/test_icd_exclusions_fy2027.cjs && node --check js/icd_smart_fallback.js && node --check scripts/test_icd_smart_fallback.cjs && node --check js/unified_checker.js
+        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc_validation_shared.js && node --check js/adoc_v2_reference.js && node --check scripts/test_adoc_v2_reference.cjs && node --check js/icd_exclusion_local.js && node --check js/checker_exclusions.js && node --check scripts/test_icd_exclusions_fy2027.cjs && node --check js/icd_smart_fallback.js && node --check scripts/test_icd_smart_fallback.cjs && node --check scripts/test_icd_exclusion_endtoend.cjs && node --check js/unified_checker.js
       - name: Run complete legacy checker regression suite (known pre-existing failures)
         continue-on-error: true
         run: node scripts/run_new_checker_tests.js
+      - name: Verify exclusion checker XML-to-result integration with duplicate claim IDs
+        run: node scripts/test_icd_exclusion_endtoend.cjs
       - name: Verify Smart ICD-10 PHP response extraction and safe fallback
         run: node scripts/test_icd_smart_fallback.cjs
       - name: Verify FY2027 local ICD exclusions and external lookup underlining
