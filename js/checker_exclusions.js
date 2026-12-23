@@ -57,196 +57,194 @@
     return diagnoses;
   }
 
-  function renderExclusionResultsTable(rows) {
+
+  // Only a verified public lookup endpoint could support machine-checked
+  // remote results. The Belgian site currently exposes no verified API.
+  // Opening it here is a manual fallback; ICD codes only, never full XML,
+  // claim identifiers, patient demographics or clinical history.
+  const externalOpened = new Set();
+
+  function sanitizeForHTML(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+      .replace(/'/g,'&#039;');
+  }
+
+  function normalizedCode(value) {
+    const engine = typeof window !== 'undefined' && window.IcdExclusionLocal;
+    return engine ? engine.normalize(value) : String(value || '').toUpperCase().replace(/\./g,'').trim();
+  }
+
+  function renderExclusionResultsTable(rows, summary = {}) {
     const table = document.createElement('table');
     table.className = 'table table-striped table-bordered';
     table.style.borderCollapse = 'collapse';
     table.style.width = '100%';
 
-    const bodyRows = rows.length > 0
-      ? rows.map(row => `
-          <tr class="table-danger">
-            <td class="claim-id-cell" style="padding:6px;border:1px solid #ccc">${sanitizeForHTML(row.claimId)}</td>
-            <td style="padding:6px;border:1px solid #ccc">Invalid</td>
-            <td style="padding:6px;border:1px solid #ccc">${sanitizeForHTML(row.diagnosis1)}</td>
-            <td style="padding:6px;border:1px solid #ccc">${sanitizeForHTML(row.diagnosis2)}</td>
-            <td style="padding:6px;border:1px solid #ccc">${sanitizeForHTML(row.ruleType)}</td>
-            <td style="padding:6px;border:1px solid #ccc">${sanitizeForHTML(row.remarks)}</td>
-          </tr>
-        `).join('')
-      : `
-          <tr class="table-success">
-            <td class="claim-id-cell" style="padding:6px;border:1px solid #ccc">-</td>
-            <td style="padding:6px;border:1px solid #ccc">Valid</td>
-            <td style="padding:6px;border:1px solid #ccc">-</td>
-            <td style="padding:6px;border:1px solid #ccc">-</td>
-            <td style="padding:6px;border:1px solid #ccc">Excludes1</td>
-            <td style="padding:6px;border:1px solid #ccc">No Excludes1 conflicts detected.</td>
-          </tr>
-        `;
+    const codeCell = value => {
+      if (!value || value === '-') return '-';
+      const key=normalizedCode(value);
+      const escaped=sanitizeForHTML(value);
+      return '<span data-icd-code="' + sanitizeForHTML(key) + '"' +
+        (externalOpened.has(key) ? ' style="text-decoration:underline;text-underline-offset:2px"' : '') +
+        '>' + escaped + '</span>';
+    };
+    const renderRow=row=>{
+      const rowClass=row.ruleType==='Excludes1'?'table-danger' :
+        row.status==='Unverified'?'table-warning' :
+        row.ruleType==='Excludes2'?'table-info':'';
+      const lookupButton=row.externalCode
+        ? '<button type="button" class="btn btn-sm btn-outline-primary" data-smart-lookup="' +
+            sanitizeForHTML(normalizedCode(row.externalCode)) +
+            '" title="Open external Smart ICD-10 site; code is copied for pasting. Results are not imported automatically.">Open Smart ICD-10</button>'
+        : sanitizeForHTML(row.source || 'Local FY2027');
+      return '<tr class="' + rowClass + '">'+
+        '<td class="claim-id-cell">' + sanitizeForHTML(row.claimId) + '</td>'+
+        '<td>' + sanitizeForHTML(row.status) + '</td>'+
+        '<td>' + codeCell(row.diagnosis1) + '</td>'+
+        '<td>' + codeCell(row.diagnosis2) + '</td>'+
+        '<td>' + sanitizeForHTML(row.ruleType) + '</td>'+
+        '<td>' + sanitizeForHTML(row.remarks) + '</td>'+
+        '<td>' + lookupButton + '</td>'+
+        '</tr>';
+    };
+    const body=rows.length?rows.map(renderRow).join(''):
+      '<tr class="table-success"><td>-</td><td>Clear locally</td>'+
+      '<td>-</td><td>-</td><td>Exclusion</td>'+
+      '<td>No matched exclusion pairs in the FY2027 local reference.</td>'+
+      '<td>Local FY2027</td></tr>';
+    table.innerHTML = '<caption style="caption-side:top">ICD-10-CM FY2027 local reference. '+
+      'Excludes1 is a coding review; Excludes2 does not prevent reporting both conditions. '+
+      'Underlined code = external Smart ICD-10 page opened for manual lookup; not a verified response. '+
+      'Only diagnosis codes are copied; claim data is never sent.</caption>'+
+      '<thead><tr><th>Claim ID</th><th>Status</th><th>Diagnosis 1</th>'+
+      '<th>Diagnosis 2</th><th>Rule Type</th><th>Remarks</th><th>Lookup</th></tr></thead>'+
+      '<tbody>'+body+'</tbody>';
 
-    table.innerHTML = `
-      <thead>
-        <tr>
-          <th style="padding:8px;border:1px solid #ccc">Claim ID</th>
-          <th style="padding:8px;border:1px solid #ccc">Status</th>
-          <th style="padding:8px;border:1px solid #ccc">Diagnosis 1</th>
-          <th style="padding:8px;border:1px solid #ccc">Diagnosis 2</th>
-          <th style="padding:8px;border:1px solid #ccc">Rule Type</th>
-          <th style="padding:8px;border:1px solid #ccc">Remarks</th>
-        </tr>
-      </thead>
-      <tbody>${bodyRows}</tbody>
-    `;
+    table.addEventListener('click',event=>{
+      const button=event.target && event.target.closest
+        ? event.target.closest('button[data-smart-lookup]') : null;
+      if(!button)return;
+      const code=button.getAttribute('data-smart-lookup');
+      if(!code || !/^[A-Z][A-Z0-9]{2,7}$/.test(code))return;
+      // Only a user gesture can open the site. No unverified GET query format
+      // is invented; the site accepts manual text input.
+      window.open(window.IcdExclusionLocal.SMART_URL,'_blank','noopener,noreferrer');
+      externalOpened.add(code);
+      table.querySelectorAll('[data-icd-code]').forEach(cell=>{
+        if(cell.getAttribute('data-icd-code')===code){
+          cell.style.textDecoration='underline';
+          cell.style.textUnderlineOffset='2px';
+        }
+      });
+      button.textContent='Opened — paste code';
+      button.title='External lookup opened. Confirm the result manually on Smart ICD-10.';
+      if(navigator?.clipboard?.writeText) {
+        navigator.clipboard.writeText(code).catch(()=>{});
+      }
+    });
 
     return table;
   }
 
-  function sanitizeForHTML(text) {
-    if (text == null) return '';
-    return String(text)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
-
   function runExclusionCheck() {
     const status = document.getElementById('uploadStatus');
-
-    if (status) {
-      status.textContent = '';
-    }
-
-    const fileInput = document.getElementById('xmlFile');
-    let file = fileInput?.files?.[0];
-
-    if (!file && window.unifiedCheckerFiles && window.unifiedCheckerFiles.xml) {
-      file = window.unifiedCheckerFiles.xml;
-    }
-
-    if (!file) {
-      if (status) {
-        status.textContent = 'Please select an XML file first.';
-      }
+    if(status)status.textContent='';
+    const input=document.getElementById('xmlFile');
+    const file=input?.files?.[0] ||
+      (window.unifiedCheckerFiles && window.unifiedCheckerFiles.xml);
+    if(!file) {
+      if(status)status.textContent='Please select an XML file first.';
       return Promise.resolve(null);
     }
+    externalOpened.clear();
 
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = async function(evt) {
+    return new Promise(resolve=>{
+      const reader=new FileReader();
+      reader.onload=async evt=>{
         try {
-          const xmlContent = evt.target.result || '';
-          const parser = new DOMParser();
-          const xmlDoc = parser.parseFromString(xmlContent, 'application/xml');
-
-          const parseErrors = xmlDoc.getElementsByTagName('parsererror');
-          if (parseErrors.length > 0) {
-            if (status) {
-              status.textContent = 'XML Parsing Error: The file is not well-formed.';
-            }
-            resolve(null);
-            return;
+          const doc=new DOMParser().parseFromString(evt.target.result || '','application/xml');
+          if(doc.getElementsByTagName('parsererror').length){
+            if(status)status.textContent='XML Parsing Error: The file is not well-formed.';
+            return resolve(null);
           }
-
-          if (!window.DxRulesEngine || typeof window.DxRulesEngine.loadExclusionRules !== 'function') {
-            if (status) {
-              status.textContent = 'Exclusion Checker Error: ICD rules engine is not available.';
-            }
-            resolve(null);
-            return;
+          const engine=window.IcdExclusionLocal;
+          if(!engine || typeof engine.load!=='function'){
+            if(status)status.textContent='Exclusion Checker Error: Local FY2027 ICD engine missing.';
+            return resolve(null);
           }
-
-          let compiledRuleSet;
-          try {
-            compiledRuleSet = await window.DxRulesEngine.loadExclusionRules();
-          } catch (ruleError) {
-            console.error('[EXCLUSION] Rules load failure:', ruleError);
-            if (status) {
-              status.textContent = `Exclusion Checker Error: Unable to load ICD-10-CM Excludes1 rules. ${ruleError.message}`;
-            }
-            resolve(null);
-            return;
+          let rules;
+          try { rules=await engine.load(); }
+          catch(error) {
+            if(status) status.textContent='Exclusion Checker Error: Cannot load FY2027 local data. '+error.message;
+            return resolve(null); // Do not report "Valid" if local database is missing.
           }
-
-          if (compiledRuleSet.malformedEntries && compiledRuleSet.malformedEntries.length > 0) {
-            console.warn('[EXCLUSION] Skipped malformed rule entries:', compiledRuleSet.malformedEntries);
+          const claims=getClaimElements(doc);
+          if(!claims.length) {
+            if(status)status.textContent='No Claim elements found in the XML file.';
+            return resolve(null);
           }
-
-          const claims = getClaimElements(xmlDoc);
-          if (claims.length === 0) {
-            if (status) {
-              status.textContent = 'No Claim elements found in the XML file.';
-            }
-            resolve(null);
-            return;
-          }
-
-          const resultRows = [];
-          const invalidClaimIds = new Set();
-
-          claims.forEach((claim, claimIndex) => {
-            const claimId = getDirectChildText(claim, 'ID') || `Unknown-${claimIndex + 1}`;
-            const diagnoses = extractClaimDiagnoses(claim);
-
-            if (diagnoses.length < 2) {
-              return;
-            }
-
-            const conflicts = window.DxRulesEngine.detectExcludes1Conflicts(diagnoses, compiledRuleSet);
-            conflicts.forEach(conflict => {
-              invalidClaimIds.add(claimId);
-              resultRows.push({
-                claimId,
-                diagnosis1: conflict.diagnosis1,
-                diagnosis2: conflict.diagnosis2,
-                ruleType: conflict.ruleType,
-                remarks: conflict.message
+          const rows=[], reviewClaims=new Set();
+          let ex1=0,ex2=0,unverified=0;
+          claims.forEach((claim,index)=>{
+            const claimId=getDirectChildText(claim,'ID') || 'Unknown-'+(index+1);
+            const diagnoses=extractClaimDiagnoses(claim);
+            if(!diagnoses.length)return;
+            const local=engine.compareDiagnoses(diagnoses,rules);
+            local.findings.forEach(finding=>{
+              if(finding.ruleType==='Excludes1'){ex1++;reviewClaims.add(claimId);}
+              else ex2++;
+              rows.push({
+                claimId,status:finding.status,
+                diagnosis1:finding.diagnosis1,diagnosis2:finding.diagnosis2,
+                ruleType:finding.ruleType,source:'Local FY2027',
+                remarks:'Inherited from '+finding.inheritedFrom+': '+
+                  finding.remarks+
+                  (finding.ruleType==='Excludes1'?
+                    ' Coding review required; unrelated-condition exception may apply.':
+                    ' Excludes2 permits both when clinically appropriate.')
               });
             });
+            // No local note ≠ valid diagnosis or a clean bill of health.
+            // For unsupported prose references, human confirmation is required.
+            const incomplete=new Set(local.incompleteReferences.map(normalizedCode));
+            const missing=new Set([...local.noLocalNotes,...local.incompleteReferences].map(normalizedCode));
+            for(const code of missing) {
+              unverified++;
+              rows.push({
+                claimId,status:'Unverified',diagnosis1:code,diagnosis2:'-',
+                ruleType:'External review',externalCode:code,
+                remarks:incomplete.has(code)?
+                  'This ICD has an exclusion note with a reference that the local parser cannot reliably interpret. Open Smart ICD-10 for manual confirmation.':
+                  'No exclusion note is indexed locally for this ICD. Open Smart ICD-10 for optional manual confirmation; this alone does not indicate an invalid ICD.'
+              });
+            }
           });
-
-          const claimsChecked = claims.length;
-          const invalidClaims = invalidClaimIds.size;
-          const exclusionConflicts = resultRows.length;
-
-          if (status) {
-            const malformedCount = compiledRuleSet.malformedEntries ? compiledRuleSet.malformedEntries.length : 0;
-            const malformedMessage = malformedCount > 0 ? ` | Skipped malformed rules: ${malformedCount}` : '';
-            status.textContent = `Claims checked: ${claimsChecked} | Invalid claims: ${invalidClaims} | Exclusion conflicts: ${exclusionConflicts}${malformedMessage}`;
-          }
-
-          resolve(renderExclusionResultsTable(resultRows));
-        } catch (error) {
-          console.error('[EXCLUSION] Checker error:', error);
-          if (status) {
-            status.textContent = `Exclusion Checker Error: ${error.message}`;
-          }
+          if(status) status.textContent=
+            'Claims checked: '+claims.length+
+            ' | Excludes1 pairs for review: '+ex1+
+            ' | Excludes2 informational pairs: '+ex2+
+            ' | Codes needing external review: '+unverified+
+            ' | Source: '+engine.RELEASE+
+            '. External Smart ICD-10 is manual only; no verified API is available.';
+          resolve(renderExclusionResultsTable(rows,{
+            claimsChecked:claims.length,reviewClaims:reviewClaims.size,ex1,ex2,unverified
+          }));
+        }catch(error){
+          console.error('[EXCLUSION] Checker error:',error);
+          if(status)status.textContent='Exclusion Checker Error: '+error.message;
           resolve(null);
         }
       };
-
-      reader.onerror = function() {
-        if (status) {
-          status.textContent = 'Error reading the XML file.';
-        }
-        resolve(null);
-      };
-
+      reader.onerror=()=>{if(status)status.textContent='Error reading the XML file.';resolve(null);};
       reader.readAsText(file);
     });
   }
 
-  if (typeof window !== 'undefined') {
-    window.runExclusionCheck = runExclusionCheck;
-  }
-
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
-      getDirectChildrenByLocalName,
-      getDirectChildText,
-      extractClaimDiagnoses
-    };
-  }
+  if(typeof window!=='undefined')window.runExclusionCheck=runExclusionCheck;
+  if(typeof module!=='undefined'&&module.exports)module.exports={
+    getDirectChildrenByLocalName,getDirectChildText,extractClaimDiagnoses,
+    sanitizeForHTML
+  };
 })();
