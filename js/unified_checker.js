@@ -559,6 +559,35 @@
     console.log('[BUTTON] Button state update complete');
   }
 
+  // Use the same clipboard controls for a standalone checker run and Check All.
+  // They live outside #results so checker rerenders cannot remove them.
+  function ensureSoloCopyButtons(checkerName, container) {
+    const results = container.querySelector('#results, [data-role="schema-results"]');
+    if (!results) return;
+    let bar = container.querySelector('.checker-solo-copy-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'checker-solo-copy-bar';
+      bar.style.cssText = 'display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin:12px 0;';
+      const unknown = document.createElement('button');
+      unknown.type = 'button';
+      unknown.className = 'btn btn-sm btn-outline-warning checker-copy-button checker-copy-unknown-button';
+      unknown.setAttribute('data-checker', checkerName);
+      unknown.textContent = '📋 Copy Unknowns';
+      unknown.title = 'Copy only unknown results from this checker';
+      unknown.addEventListener('click', () => copyCheckerUnknownResults(checkerName));
+      const invalid = document.createElement('button');
+      invalid.type = 'button';
+      invalid.className = 'btn btn-sm btn-outline-danger checker-copy-button checker-copy-invalid-button';
+      invalid.setAttribute('data-checker', checkerName);
+      invalid.textContent = '📋 Copy Invalids';
+      invalid.title = 'Copy only invalid results from this checker';
+      invalid.addEventListener('click', () => copyCheckerInvalidResults(checkerName));
+      bar.append(unknown, invalid);
+      results.parentNode.insertBefore(bar, results);
+    }
+  }
+
   async function runChecker(checkerName) {
     console.log(`[DEBUG] runChecker called with: ${checkerName}`);
     console.log(`[DEBUG] Files available:`, Object.keys(files).filter(k => files[k]));
@@ -607,6 +636,9 @@
       // Set files in the checker's hidden inputs and run
       console.log(`[DEBUG] Executing ${checkerName} checker...`);
       const tableElement = await executeChecker(checkerName, container);
+      if (resolveCheckerResult(tableElement)) {
+        ensureSoloCopyButtons(checkerName, container);
+      }
 
       // Collect invalid rows from this individual checker
       if (tableElement) {
@@ -2142,7 +2174,16 @@
     const emptyLabel = isUnknown ? 'Unknowns' : 'Invalids';
 
     console.log(`[CLIPBOARD] Copying ${normalizedStatus.toLowerCase()} ${checkerName.toUpperCase()} findings...`);
-    const button = document.querySelector(buttonSelector);
+    // A hidden Check All section may have buttons with the same checker ID.
+    // Resolve both the button and table from the active result surface.
+    const soloMode = activeChecker === checkerName;
+    const checkerSection = soloMode
+      ? document.getElementById(`checker-container-${checkerName}`)
+      : document.getElementById(`${checkerName}-results`);
+    const buttonScope = soloMode
+      ? checkerSection
+      : document.getElementById(`${checkerName}-section`);
+    const button = buttonScope?.querySelector(buttonSelector) || null;
 
     const showButtonFeedback = (message, backgroundColor, duration = CLIPBOARD_FEEDBACK_DURATION_MS) => {
       if (!button) return;
@@ -2158,7 +2199,6 @@
       }, duration);
     };
 
-    const checkerSection = document.getElementById(`${checkerName}-results`);
     if (!checkerSection) {
       console.error(`[CLIPBOARD] ${checkerName} results section not found`);
       showButtonFeedback('⚠ Section Not Found', '#dc3545');
