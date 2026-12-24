@@ -366,11 +366,10 @@
                   claimId,claimIndex:index,status:'Invalid',
                   diagnosis1:diagnosis.code,diagnosis2:'-',
                   ruleType:'Recognized nonreportable ICD',source:'Local FY2027',
-                  remarks:'ICD '+diagnosis.code+' ('+codeStatus.title+
-                    ') is recognized in FY2027 but is not reportable on its own. '+
-                    codeStatus.note+' More specific FY2027 codes: '+
-                    codeStatus.children.join(', ')+
-                    '. Select based on clinical documentation; no automatic substitution.'
+                  remarks:'Invalid ICD '+diagnosis.code+': this code is not reportable in FY2027. '+
+                    'A more specific ICD is required'+
+                    (codeStatus.children?.length?': '+codeStatus.children.join(', '):'')+
+                    '. Choose according to the medical record.'
                 });
               } else {
                 unverified++;
