@@ -70,27 +70,36 @@
   // (O00-O07 or A04.0-A04.4), not merely individual reportable codes.
   // Unsupported free-form patterns are not silently interpreted as a match.
   function compileTarget(raw) {
-    const token=String(raw||'').trim().toUpperCase();
-    if(!token) return null;
-    const range=/^([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)-([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)$/.exec(token);
-    if(range) {
-      const lo=norm(range[1]),hi=norm(range[2]);
-      if(lo.length!==hi.length || lo>hi) return null;
-      return code => {
-        const v=norm(code).slice(0,lo.length);
-        return v.length===lo.length && v>=lo && v<=hi;
+    // The FY2027 CSV has four common syntaxes:
+    //   F45.8 (exact); F44.- / F44- (prefix);
+    //   O00-O07 (category range); T40.0-T40.2- (prefix range).
+    // It also contains incidental spaces and variants like F98.2.-F98.3.
+    // Do not assume an undashed four-character code means all descendants.
+    let token=String(raw||'').trim().toUpperCase().replace(/\\s+/g,'');
+    if(!token)return null;
+    token=token.replace(/\\.-(?=[A-Z][A-Z0-9]{2})/g,'-');
+    const match=/^([A-Z][A-Z0-9]{2}(?:\\.[A-Z0-9]+)?)-([A-Z][A-Z0-9]{2}(?:\\.[A-Z0-9]+)?)(?:\\.-|-)?$/.exec(token);
+    if(match) {
+      const lo=norm(match[1]),hi=norm(match[2]);
+      if(lo.length!==hi.length || lo>hi)return null;
+      return code=>{
+        const value=norm(code);
+        const candidate=value.slice(0,lo.length);
+        return candidate.length===lo.length && candidate>=lo && candidate<=hi;
       };
     }
-    const code=norm(token.replace(/-$/, ''));
-    if(!validCode(code))return null;
-    if(token.endsWith('-') || code.length===3)
-      return value => norm(value).startsWith(code);
-    return value => norm(value)===code;
+    const prefix=/(?:\\.-|-)$/.test(token);
+    const stripped=token.replace(/(?:\\.-|-)$/,'');
+    if(!/^[A-Z][A-Z0-9]{2}(?:\\.[A-Z0-9]+)?$/.test(stripped))return null;
+    const code=norm(stripped);
+    if(prefix || code.length===3)
+      return value=>norm(value).startsWith(code);
+    return value=>norm(value)===code;
   }
 
   function compileRecords(ex1Csv,ex2Csv) {
     const bySource=new Map(),blocks=[],chapters=[];
-    const counts={Excludes1:0,Excludes2:0,unparsedReferences:0,unparsedSources:0};
+    const counts={Excludes1:0,Excludes2:0,unparsedReferences:0,unparsedSources:0,nonCodedNotes:0,unparsedTokens:0};
     for(const [type,csv] of [['Excludes1',ex1Csv],['Excludes2',ex2Csv]]) {
       const rows=parseCSV(csv);
       if(rows[0]?.join(',')!=='chapter,code,codeTitle,noteType,noteText,referencedCodes,referencedCategories')
@@ -104,8 +113,18 @@
         if(!sourceSpec){counts.unparsedSources++;continue;}
         const tokens=references.split(';').map(x=>x.trim()).filter(Boolean);
         const targets=tokens.map(compileTarget).filter(Boolean);
-        if(targets.length!==tokens.length || !targets.length)counts.unparsedReferences++;
-        const entry={type,source,sourceTitle,noteText,chapter,targets,hasUnparsed:targets.length!==tokens.length || tokens.length===0};
+        const unsupported=tokens.filter(token=>compileTarget(token)===null);
+        // Free-text group headings (e.g. "irregular menstruation with:")
+        // have no target code. Preserve them as notes, not failed parsing.
+        if(!tokens.length)counts.nonCodedNotes++;
+        if(unsupported.length){
+          counts.unparsedReferences++;
+          counts.unparsedTokens+=unsupported.length;
+        }
+        const entry={type,source,sourceTitle,noteText,chapter,targets,
+          referenceTokens:tokens,unsupportedTokens:unsupported,
+          hasUnparsed:unsupported.length>0,
+          nonCoded:tokens.length===0};
         if(sourceSpec.kind==='prefix'){
           if(!bySource.has(sourceSpec.code))bySource.set(sourceSpec.code,[]);
           bySource.get(sourceSpec.code).push(entry);
@@ -190,7 +209,7 @@
 
   root.IcdExclusionLocal=Object.freeze({
     RELEASE,SMART_URL,LOCAL_FILES,parseCSV,compileRecords,notesFor,
-    compareDiagnoses,load,normalize:norm,validCode,
+    compareDiagnoses,load,normalize:norm,validCode,compileTarget,
     _internal:{compileTarget,sourceIndex,inRange}
   });
   if(typeof module!=='undefined' && module.exports)module.exports=root.IcdExclusionLocal;
