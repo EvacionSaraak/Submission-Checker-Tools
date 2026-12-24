@@ -59,7 +59,7 @@ global.window={
   IcdExclusionLocal:{
     RELEASE:'FY2027 (October 1, 2026)',
     normalize(code){return String(code||'').replace(/\./g,'').toUpperCase();},
-    async load(){return {reportableCodes:new Set(['N760'])};},
+    async load(){return {reportableCodes:new Set(['N760','G4763','F458'])};},
     compareDiagnoses(diagnoses){
       return {findings:[],noLocalNotes:diagnoses.some(d=>d.code==='ZZZ999')?['ZZZ999']:[],
         incompleteReferences:diagnoses.some(d=>d.code==='N760')?['N760']:[]};
