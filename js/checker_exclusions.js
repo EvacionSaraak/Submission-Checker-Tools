@@ -367,7 +367,7 @@
                   claimId,claimIndex:index,status:'Unverified',
                   diagnosis1:diagnosis.code,diagnosis2:'-',
                   ruleType:'Code not in FY2027 list',externalCode:code,
-                  remarks:'ICD is not in the local FY2027 reportable code list. '+
+                  remarks:'ICD '+diagnosis.code+' is not in the local FY2027 reportable code list. '+
                     'It may be incomplete, invalid, or belong to a different ICD release. '+
                     'Smart ICD-10 2025 can provide an advisory lookup, not FY2027 validation.'
                 });
@@ -435,7 +435,7 @@
                     });
                   }
                   targetRow.status='Externally checked (2025)';
-                  targetRow.remarks='Smart ICD-10 2025 returned '+result.notes.length+
+                  targetRow.remarks='ICD '+icdLabel(code)+': Smart ICD-10 2025 returned '+result.notes.length+
                     ' linked exclusion note(s). '+(matching.length?
                     matching.length+' matching diagnosis rule(s) shown separately.':
                     'No linked rule matched another diagnosis in this claim.')+
