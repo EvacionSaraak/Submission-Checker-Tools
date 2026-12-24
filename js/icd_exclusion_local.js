@@ -61,6 +61,8 @@
     if(chapter) return {kind:'chapter', chapter:Number(chapter[1])};
     const block=/^Block\s+([A-Z][A-Z0-9]{2})-([A-Z][A-Z0-9]{2})$/i.exec(value);
     if(block) return {kind:'block',lo:block[1],hi:block[2]};
+    const singleBlock=/^Block\s+([A-Z][A-Z0-9]{2})$/i.exec(value);
+    if(singleBlock)return {kind:'prefix',code:singleBlock[1]};
     const code=norm(value);
     if(validCode(code)) return {kind:'prefix',code};
     return null;
