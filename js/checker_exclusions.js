@@ -116,7 +116,7 @@
       '<td>No matched exclusion pairs in the FY2027 local reference.</td>'+
       '<td>Local FY2027</td></tr>';
     table.innerHTML = '<caption style="caption-side:top">ICD-10-CM FY2027 local reference. '+
-      'Excludes1 is a coding review; Excludes2 does not prevent reporting both conditions. '+
+      'Valid means reportable ICD code confirmed, not clinical appropriateness. Excludes1 is a coding review; Excludes2 does not prevent reporting both conditions. '+
       'Underlined code = Smart ICD-10 lookup attempted or opened; read the status for verification. '+
       'Only diagnosis codes are sent; claim data is never sent.</caption>'+
       '<thead><tr><th>Claim ID</th><th>Status</th><th>Diagnosis 1</th>'+
@@ -198,13 +198,16 @@
             return resolve(null);
           }
           const rows=[], reviewClaims=new Set();
-          let ex1=0,ex2=0,unverified=0;
+          let ex1=0,ex2=0,unverified=0,knownCodes=0;
           claims.forEach((claim,index)=>{
             const claimId=getDirectChildText(claim,'ID') || 'Unknown-'+(index+1);
             const diagnoses=extractClaimDiagnoses(claim);
             if(!diagnoses.length)return;
             const local=engine.compareDiagnoses(diagnoses,rules);
+            const findingCodes=new Set();
             local.findings.forEach(finding=>{
+              findingCodes.add(normalizedCode(finding.diagnosis1));
+              findingCodes.add(normalizedCode(finding.diagnosis2));
               if(finding.ruleType==='Excludes1'){ex1++;reviewClaims.add(claimId);}
               else ex2++;
               rows.push({
@@ -218,19 +221,38 @@
                     ' Excludes2 permits both when clinically appropriate.')
               });
             });
-            // No local note ≠ valid diagnosis or a clean bill of health.
-            // For unsupported prose references, human confirmation is required.
+            // "Valid" confirms inclusion in the FY2027 reportable ICD code
+            // list only. Clinical appropriateness and unsupported note prose
+            // are NOT automatically verified by that membership check.
+            const unique=new Map(diagnoses.map(d=>[normalizedCode(d.code),d]));
             const incomplete=new Set(local.incompleteReferences.map(normalizedCode));
-            const missing=new Set([...local.noLocalNotes,...local.incompleteReferences].map(normalizedCode));
-            for(const code of missing) {
-              unverified++;
-              rows.push({
-                claimId,claimIndex:index,status:'Unverified',diagnosis1:code,diagnosis2:'-',
-                ruleType:'External review',externalCode:code,
-                remarks:incomplete.has(code)?
-                  'This ICD has an exclusion note with a reference that the local parser cannot reliably interpret. Open Smart ICD-10 for manual confirmation.':
-                  'No exclusion note is indexed locally for this ICD. Open Smart ICD-10 for optional manual confirmation; this alone does not indicate an invalid ICD.'
-              });
+            for(const [code,diagnosis] of unique) {
+              const known=Boolean(rules.reportableCodes?.has(code));
+              const unresolved=!known;
+              if(known) {
+                knownCodes++;
+                if(!findingCodes.has(code)) {
+                  rows.push({
+                    claimId,claimIndex:index,status:'Valid',
+                    diagnosis1:diagnosis.code,diagnosis2:'-',
+                    ruleType:'ICD code',source:'Local FY2027',
+                    remarks:'Valid reportable FY2027 ICD-10-CM code. '+
+                      (incomplete.has(code)?
+                        'Some exclusion notes contain non-coded explanatory text; a complete clinical exclusion clearance cannot be guaranteed.':
+                        'No exclusion conflict detected against other diagnoses in this claim.')
+                  });
+                }
+              } else {
+                unverified++;
+                rows.push({
+                  claimId,claimIndex:index,status:'Unverified',
+                  diagnosis1:diagnosis.code,diagnosis2:'-',
+                  ruleType:'Code not in FY2027 list',externalCode:code,
+                  remarks:'ICD is not in the local FY2027 reportable code list. '+
+                    'It may be incomplete, invalid, or belong to a different ICD release. '+
+                    'Smart ICD-10 2025 can provide an advisory lookup, not FY2027 validation.'
+                });
+              }
             }
           });
           // Only unresolved local codes are sent to the public PHP endpoint.
@@ -308,7 +330,8 @@
             'Claims checked: '+claims.length+
             ' | Excludes1 pairs for review: '+ex1+
             ' | Excludes2 informational pairs: '+ex2+
-            ' | Codes needing external review: '+unverified+
+            ' | Valid reportable ICD codes: '+knownCodes+
+            ' | Codes absent from FY2027 list: '+unverified+
             ' | Source: '+engine.RELEASE+
             ' | Smart ICD-10 2025 responses: '+remoteChecked+
             ' | Remote advisory matches: '+remoteMatches+
