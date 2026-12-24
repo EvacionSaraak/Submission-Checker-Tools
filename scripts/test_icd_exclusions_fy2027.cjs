@@ -84,8 +84,12 @@ const unusual=local.compareDiagnoses([
   {type:'Principal',code:'N76.82'}
 ],data);
 assert(!unusual.incompleteReferences.includes('N76.82'));
+assert(unusual.requiresContextReview.includes('N76.82'),
+  'Conditional diabetes suffix rule should remain visible for clinical review');
 assert(local.notesFor('N76.82',data).some(note=>note.nonCoded),
   'Retain contextual headings in the local modal');
+assert(compare('G72','M33.2').findings[0].evidence.length>=1,
+  'Matched reference must include its exact source evidence');
 assert(compare('G72','M33.2').findings.some(item=>
   item.evidence?.some(rule=>rule.referenceTokens.includes('M33.2.-'))),
   'Preserve recovered source evidence on matched diagnosis pairs');
