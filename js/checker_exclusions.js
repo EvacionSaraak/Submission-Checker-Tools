@@ -213,9 +213,11 @@
         '>' + escaped + '</span>';
     };
     const renderRow=row=>{
-      const rowClass=row.ruleType==='Excludes1'?'table-warning' :
-        row.status==='Unverified'?'table-warning' :
-        row.ruleType==='Excludes2'?'table-info':'';
+      const rowClass=row.status==='Unverified'?'table-warning' :
+        row.status==='Review'?'table-warning' :
+        row.status==='Valid'?'table-success' :
+        row.status==='Info'?'table-info' :
+        row.status==='Externally checked (2025)'?'table-info' : '';
       const detailsButton=lookupButton(row);
       return '<tr class="' + rowClass + '">'+
         '<td class="claim-id-cell">' + sanitizeForHTML(row.claimId) + '</td>'+
