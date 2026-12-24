@@ -99,8 +99,8 @@ const checker=require('../js/checker_exclusions.js');
     'Every diagnosis submitted to the external lookup must be underlined');
   assert(html.includes('class="table-danger"'),
     'Known nonreportable parent must display as Invalid, not Unknown');
-  assert(html.includes('ICD M54.5 (Low back pain) is recognized in FY2027 but is not reportable on its own.'),
-    'Known nonreportable parent must be recognized locally and provide a specific reason');
+  assert(html.includes('Invalid ICD M54.5: this code is not reportable in FY2027.'),
+    'Nonreportable ICD remarks must immediately state the Invalid verdict and diagnosis');
   assert(html.includes('M54.50, M54.51, M54.59'),
     'List valid FY2027 child codes rather than accepting parent as billable');
   assert(!html.includes('EXCLUDES2_INFO_ONLY_MARKER'),
