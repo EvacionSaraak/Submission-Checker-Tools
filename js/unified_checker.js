@@ -2205,7 +2205,10 @@
       return;
     }
 
-    const table = checkerSection.querySelector('table');
+    const tableRoot = soloMode
+      ? checkerSection.querySelector('#results, [data-role="schema-results"]')
+      : checkerSection;
+    const table = tableRoot?.querySelector('table');
     if (!table) {
       console.error(`[CLIPBOARD] ${checkerName} results table not found`);
       showButtonFeedback('⚠ Table Not Found', '#dc3545');
