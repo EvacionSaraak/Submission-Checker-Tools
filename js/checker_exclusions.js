@@ -127,87 +127,42 @@
   }
 
   function localLookupHTML(code,context) {
-    const rules=activeLocalRules;
-    const secondary=normalizedCode(context?.diagnosis2);
-    const related=secondary && /^[A-Z][A-Z0-9]{2,7}$/.test(secondary)?secondary:null;
     const engine=window.IcdExclusionLocal;
+    const rules=activeLocalRules;
     const codeStatus=engine.getCodeStatus
       ? engine.getCodeStatus(code,rules)
       : {status:rules?.reportableCodes?.has(code)?'reportable':'unknown',children:[]};
-    const known=codeStatus.status==='reportable';
-    const seen=new Set(),entries=[];
-    for(const [owner,other] of [[code,related],[related,code]]) {
-      if(!owner)continue;
-      const notes=rules&&engine.notesFor?engine.notesFor(owner,rules):[];
-      for(const note of notes) {
-        const key=owner+'|'+note.type+'|'+note.source+'|'+note.noteText;
-        if(seen.has(key))continue;
-        seen.add(key);
-        const matches=other&&note.targets.some(match=>match(other));
-        entries.push({owner,note,matches});
-      }
-    }
-    const rows=entries.map(({owner,note,matches})=>{
-      const assessment=note.nonCoded?
-        'Clinical context needed — no machine-readable target':
-        note.hasUnparsed?'Needs manual coding review':
-        related?(matches?'Matches this pair':'No match for this pair'):
-          'No second diagnosis selected';
-      return '<tr><td>'+sanitizeForHTML(icdLabel(owner))+'</td><td>'+
-        sanitizeForHTML(note.type)+'</td><td>'+
-        sanitizeForHTML(note.source)+'</td><td>'+
-        sanitizeForHTML(note.noteText)+'</td><td>'+
-        sanitizeForHTML((note.referenceTokens||[]).join('; ')||'—')+
-        (note.recoveredFromNote?' (recovered from note text)':'')+'</td><td>'+
-        sanitizeForHTML(assessment)+'</td></tr>';
-    }).join('');
-    const evidence=Array.isArray(context?.evidence)?context.evidence:[];
-    // Summarize the decision first; raw exclusion rows are optional evidence.
-    const isConflict=context?.ruleType==='Excludes1';
-    const isExcludes2=context?.ruleType==='Excludes2';
-    let verdict='Unknown',reason='';
-    if(codeStatus.status==='nonreportable') {
+    const source=icdLabel(code);
+    const target=normalizedCode(context?.diagnosis2);
+    const hasTarget=/^[A-Z][A-Z0-9]{2,7}$/.test(target);
+    const codeKnown=codeStatus.status==='reportable' || context?.status==='Valid';
+    let verdict='Unknown',reason='',action='';
+    if(codeStatus.status==='nonreportable' ||
+       (context?.ruleType==='Recognized nonreportable ICD' && context?.status==='Invalid')) {
       verdict='Invalid';
-      reason='ICD '+icdLabel(code)+' is a recognized FY2027 parent code, but is NOT reportable as submitted. A more specific diagnosis code is required.';
-    } else if(codeStatus.status==='reportable') {
-      if(isConflict) {
-        verdict='Unknown';
-        reason='ICD '+icdLabel(code)+' is reportable, but Excludes1 flags a possible conflict with '+
-          icdLabel(related||context?.diagnosis2)+'. A coder must determine whether these conditions are unrelated before deciding if this combination is allowed.';
-      } else {
-        verdict='Valid';
-        reason='ICD '+icdLabel(code)+' exists in the FY2027 reportable code list.'+
-          (isExcludes2?' Excludes2 permits both conditions when clinically appropriate.':
-           ' No automatic Excludes1 conflict was detected for this result.');
-      }
-    } else if(context?.status==='Valid') {
+      reason='Diagnosis '+source+' is invalid as submitted because it is a nonreportable parent code.';
+      const options=codeStatus.children||[];
+      action='Choose a more specific diagnosis from the medical record.'+
+        (options.length?' Possible FY2027 codes: '+options.join(', ')+'.':'');
+    } else if(context?.ruleType==='Excludes1' && hasTarget) {
+      verdict='Unknown';
+      reason='Diagnosis '+source+' conflicts with diagnosis '+icdLabel(target)+
+        ' when both are reported on the same claim (Excludes1).';
+      action='This combination is potentially invalid. Confirm whether the conditions are unrelated; '+
+        'if they are, the Excludes1 exception may allow both.';
+    } else if(codeKnown) {
       verdict='Valid';
-      reason='The code was classified as reportable by the local checker; the detailed index is not loaded in this preview.';
+      reason='Diagnosis '+source+' is a valid, reportable FY2027 ICD-10-CM code.'+
+        ' No Excludes1 conflict was detected for this result.';
     } else {
-      reason='ICD '+icdLabel(code)+' is not confirmed in the local FY2027 reportable code list. Its validity has not been established.';
+      reason='Diagnosis '+source+' could not be verified in the local FY2027 reportable code list.';
+      action='Check the diagnosis code and coding year before submission.';
     }
     const color=verdict==='Valid'?'#86dda5':verdict==='Invalid'?'#ff9a9a':'#f7d27a';
-    const top='<div style="border-bottom:1px solid #555;padding-bottom:12px;margin-bottom:14px">'+
-      '<div style="font-size:1.2rem;font-weight:700;color:'+color+'">'+verdict+'</div>'+
-      '<p style="margin:8px 0 0">'+sanitizeForHTML(reason)+'</p></div>';
-    const help=codeStatus.status==='nonreportable'
-      ? '<p><strong>What to do:</strong> '+sanitizeForHTML(codeStatus.note||'Choose a more specific code from the clinical record.')+
-        '</p><p><strong>Possible FY2027 codes (not automatic replacements):</strong> '+
-        sanitizeForHTML((codeStatus.children||[]).join(', '))+'</p>'
-      : isConflict?'<p><strong>What to do:</strong> Review the relationship between the diagnoses before submission.</p>':'';
-    const details=rows
-      ? '<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:600">Show detailed exclusion notes ('+
-        entries.length+')</summary>'+
-        '<div style="overflow-x:auto;margin-top:10px"><table class="table table-sm table-bordered table-dark">'+
-        '<thead><tr><th>ICD</th><th>Type</th><th>Inherited from</th><th>Note</th>'+
-        '<th>Reference</th><th>Assessment</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-        (evidence.length>1?'<p>'+evidence.length+' source notes support this pair.</p>':'')+
-        '</details>'
-      : '<details style="margin-top:16px"><summary>Detailed exclusion notes</summary>'+
-        '<p>No indexed exclusion notes were found for this ICD.</p></details>';
-    return top+help+
-      '<p style="font-size:.9rem;opacity:.85">FY2027 reportability does not prove clinical appropriateness or payer acceptance.</p>'+
-      details;
+    return '<div style="font-size:1.3rem;font-weight:700;color:'+color+'">'+verdict+'</div>'+
+      '<p style="margin:12px 0 0">'+sanitizeForHTML(reason)+'</p>'+
+      (action?'<p style="margin:12px 0 0"><strong>Action:</strong> '+
+        sanitizeForHTML(action)+'</p>':'');
   }
 
   function remoteLookupHTML(code) {
@@ -377,9 +332,8 @@
                 claimId,status:'Unknown',evidence:finding.evidence,
                 diagnosis1:finding.diagnosis1,diagnosis2:finding.diagnosis2,
                 ruleType:'Excludes1',source:'Local FY2027',
-                remarks:'Inherited from '+finding.inheritedFrom+': '+
-                  finding.remarks+
-                  ' Coding review required; unrelated-condition exception may apply.'
+                remarks:'Diagnosis '+finding.diagnosis1+' conflicts with '+finding.diagnosis2+
+                  ' (Excludes1). Potentially invalid together; check whether the conditions are unrelated.'
               });
             });
             // "Valid" confirms inclusion in the FY2027 reportable ICD code
