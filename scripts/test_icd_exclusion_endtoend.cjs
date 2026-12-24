@@ -91,6 +91,8 @@ const checker=require('../js/checker_exclusions.js');
     'Identical claim IDs must not leak exclusion findings across claims');
   assert(html.includes('style="text-decoration:underline'),
     'Every diagnosis submitted to the external lookup must be underlined');
+  assert(html.includes('class="table-danger"'),
+    'Known nonreportable parent must display as Invalid, not Unknown');
   assert(html.includes('ICD M54.5 (Low back pain) is recognized in FY2027 but is not reportable on its own.'),
     'Known nonreportable parent must be recognized locally and provide a specific reason');
   assert(html.includes('M54.50, M54.51, M54.59'),
@@ -101,7 +103,10 @@ const checker=require('../js/checker_exclusions.js');
     'Known ICD must not trigger PHP lookup simply because a note has unparsed prose');
   assert(html.includes('ICD ZZZ.999: Smart ICD-10 2025 returned'),
     'Returned PHP remarks must name the ICD for copying and review');
-  assert(html.includes('Externally checked (2025)'),
+  assert(html.includes('Unverified'),
+    'A 2025 external response must not convert a code into FY2027 Valid');
+  assert(!html.includes('Externally checked (2025)'),
+    'External-year response is not a FY2027 verdict');
     'Successful PHP response should be reported as checked');
   assert(status.textContent.includes('Remote advisory matches: 1'));
   console.log('PASS exclusion end-to-end: duplicate IDs, remote dedupe, underlining, advisory-only classification.');
