@@ -16,7 +16,8 @@ function claim(id,secondary) {
     makeDx('Secondary',secondary)
   ]);
 }
-const claims=[claim('DUPLICATE-TEST','G47.63'),claim('DUPLICATE-TEST','F45.8')];
+const claims=[claim('DUPLICATE-TEST','G47.63'),claim('DUPLICATE-TEST','F45.8'),
+  element('Claim','',[element('ID','KNOWN-ICD'),makeDx('Principal','N760')])];
 const documentXml={
   getElementsByTagName(name){
     if(name==='Claim')return claims;
@@ -58,9 +59,10 @@ global.window={
   IcdExclusionLocal:{
     RELEASE:'FY2027 (October 1, 2026)',
     normalize(code){return String(code||'').replace(/\./g,'').toUpperCase();},
-    async load(){return {};},
+    async load(){return {reportableCodes:new Set(['N760'])};},
     compareDiagnoses(diagnoses){
-      return {findings:[],noLocalNotes:['ZZZ999'],incompleteReferences:[]};
+      return {findings:[],noLocalNotes:diagnoses.some(d=>d.code==='ZZZ999')?['ZZZ999']:[],
+        incompleteReferences:diagnoses.some(d=>d.code==='N760')?['N760']:[]};
     },
     SMART_URL:'https://smarticd10.health.belgium.be/default.php'
   },
@@ -86,6 +88,10 @@ const checker=require('../js/checker_exclusions.js');
     'Identical claim IDs must not leak exclusion findings across claims');
   assert(html.includes('style="text-decoration:underline'),
     'Every diagnosis submitted to the external lookup must be underlined');
+  assert(html.includes('Valid reportable FY2027 ICD-10-CM code'),
+    'Known FY2027 ICD with incomplete exclusion prose must not be Unknown');
+  assert(!html.includes('data-smart-lookup="N760"'),
+    'Known ICD must not trigger PHP lookup simply because a note has unparsed prose');
   assert(html.includes('Externally checked (2025)'),
     'Successful PHP response should be reported as checked');
   assert(status.textContent.includes('Remote advisory matches: 1'));
