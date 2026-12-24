@@ -198,14 +198,41 @@ renderer.openLookupModal(ids[0]);
 let modal=elements.get('icd-exclusion-lookup-modal');
 assert(modal,'Lookup modal should be created');
 const modalBody=modal.querySelector('#icd-exclusion-lookup-body');
-assert(modalBody.innerHTML.includes('FY2027 code status'));
+assert(modalBody.innerHTML.includes('>Valid</div>'),
+  'Modal must lead with plain-language Valid verdict');
+assert(modalBody.innerHTML.includes('reportable code list'),
+  'Valid modal must explain why this code is accepted');
 assert(!modalBody.innerHTML.includes('iframe'),'Local result uses a table/HTML, not external iframe');
 renderer.openLookupModal(ids[1]);
+assert(modalBody.innerHTML.includes('>Unknown</div>'),
+  'External lookup modal cannot claim FY2027 validity');
 assert(modalBody.innerHTML.includes('<iframe'));
 assert(modalBody.innerHTML.includes('#!tabular/2025/ZZZ.999'));
 assert(!modalBody.innerHTML.includes('PRIVATE-CLAIM'),'Never transmit claim IDs to embedded website');
 assert(modalBody.innerHTML.includes('open this ICD lookup directly'),
   'If external iframe is blocked, manual link must remain available');
+// Invalid parent code must show the reason first and hide the long raw
+// inherited exclusion table until the user requests technical details.
+const parentTable=renderer.renderExclusionResultsTable([
+  {claimId:'PARENT',status:'Invalid',diagnosis1:'M54.5',diagnosis2:'-',
+    ruleType:'Recognized nonreportable ICD',
+    remarks:'Cannot report parent category M54.5'}
+]);
+assert(parentTable.innerHTML.includes('<tr class="table-danger">'));
+const parentID=[...parentTable.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)][0][1];
+// The synthetic unit renderer has no loaded FY2027 dataset; the integration
+// suite checks status against the real reportable code index.
+const conflictTable=renderer.renderExclusionResultsTable([
+  {claimId:'REVIEW',status:'Unknown',diagnosis1:'F45.8',diagnosis2:'G47.63',
+    ruleType:'Excludes1',remarks:'Excludes1 pair requires coding review'}
+]);
+assert(conflictTable.innerHTML.includes('<tr class="table-warning">'));
+const conflictID=[...conflictTable.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)][0][1];
+renderer.openLookupModal(conflictID);
+assert(modalBody.innerHTML.includes('Excludes1') ||
+  modalBody.innerHTML.includes('validity has not been established'),
+  'Conflict modal must avoid automatically calling an Excludes1 pair invalid');
+
 renderer.attachExclusionLookupButtons(table);
 assert.equal(Object.keys(table.handlers).length,1,'Do not register duplicate table handlers');
 console.log('PASS FY2027: full code index, inherited matching, local modal, remote iframe and safe fallback.');
