@@ -84,7 +84,7 @@ const checker=require('../js/checker_exclusions.js');
   assert(table,'An exclusion table must be rendered');
   assert.equal(createCount,1);
   assert.equal(lookupCount,1,'Same unresolved ICD in multiple claims should be queried once');
-  assert.equal((html.match(/Smart ICD-10 2025 \(advisory\)/g)||[]).length,1,
+  assert.equal((html.match(/Test diagnosis restriction/g)||[]).length,1,
     'Identical claim IDs must not leak exclusion findings across claims');
   assert(html.includes('style="text-decoration:underline'),
     'Every diagnosis submitted to the external lookup must be underlined');
