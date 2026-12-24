@@ -20,8 +20,10 @@ assert.equal(data.counts.Excludes2,2529);
 
 assert.equal(data.counts.unparsedTokens,0,
   'All explicit ICD references in FY2027 Excludes1/Excludes2 must be understood');
-assert.equal(data.counts.nonCodedNotes,271,
-  'Preserve free-text headings instead of labeling them as failed mappings');
+assert.equal(data.counts.nonCodedNotes,259,
+  'Preserve genuinely free-text headings instead of labeling them as failed mappings');
+assert.equal(data.counts.recoveredReferences,13,
+  'Recover only explicitly stated ICD codes from omitted-code parentheticals');
 function target(expression,code){
   const matcher=local.compileTarget(expression);
   assert(matcher,'Target expression should compile: '+expression);
@@ -42,6 +44,14 @@ assert(target('F10.--F19.-','F19.90'),'Malformed double-hyphen range');
 assert(target('F45.8','F458'),'Exact ICD references match periodless codes');
 assert(!target('F45.8','F45.89'),'Exact reference must NOT include descendants');
 assert(!local.compileTarget('arbitrary prose'),'Do not infer codes from unrelated prose');
+assert.deepEqual(local.recoverExplicitParentheticals(
+  'nerve root compression (due to) (in) intervertebral disc disorders (M50.1.-, M51.1.-)'),
+  ['M50.1.-','M51.1.-']);
+assert.deepEqual(local.recoverExplicitParentheticals(
+  'diabetes mellitus (E08-E13 with .52)'),[],
+  'Conditional final characters require clinical coding interpretation');
+assert(matched('G72','M33.2','Excludes1'),
+  'Recover explicit M33.2.- from a source note whose reference column is blank');
 
 assert.equal(local.RELEASE,'FY2027 (October 1, 2026)');
 assert(local.parseCSV('A,B\n1,"a,b"\n2,"a ""quote"""\n').length===3);
@@ -76,6 +86,9 @@ const unusual=local.compareDiagnoses([
 assert(!unusual.incompleteReferences.includes('N76.82'));
 assert(local.notesFor('N76.82',data).some(note=>note.nonCoded),
   'Retain contextual headings in the local modal');
+assert(compare('G72','M33.2').findings.some(item=>
+  item.evidence?.some(rule=>rule.referenceTokens.includes('M33.2.-'))),
+  'Preserve recovered source evidence on matched diagnosis pairs');
 
 // All results now open an internal modal, including local FY2027 results.
 // The external iframe URL must include only a diagnosis, never claim data.
