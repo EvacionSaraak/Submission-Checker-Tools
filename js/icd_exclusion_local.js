@@ -162,18 +162,30 @@
     const unique=Array.from(new Map(input.map(d=>[d.code,d])).values());
     const notes=new Map(unique.map(d=>[d.code,notesFor(d.code,data)]));
     const findings=[];
-    const seen=new Set();
+    const byPair=new Map();
     for(let i=0;i<unique.length;i++)for(let j=i+1;j<unique.length;j++){
       const left=unique[i],right=unique[j];
       for(const [source,target] of [[left,right],[right,left]]) {
         for(const note of notes.get(source.code)) {
           if(!note.targets.some(match=>match(target.code)))continue;
           const key=[left.code,right.code].sort().join('|')+'|'+note.type;
-          if(seen.has(key))continue;
-          seen.add(key);
-          findings.push({diagnosis1:left.display,diagnosis2:right.display,
-            ruleType:note.type, status:note.type==='Excludes1'?'Review':'Info',
-            remarks:note.noteText, inheritedFrom:note.source,source:'Local '+RELEASE});
+          let finding=byPair.get(key);
+          if(!finding) {
+            finding={diagnosis1:left.display,diagnosis2:right.display,
+              ruleType:note.type,status:note.type==='Excludes1'?'Review':'Info',
+              remarks:note.noteText,inheritedFrom:note.source,
+              source:'Local '+RELEASE,evidence:[]};
+            byPair.set(key,finding);
+            findings.push(finding);
+          }
+          const evidenceKey=source.code+'|'+target.code+'|'+note.source+'|'+note.noteText;
+          if(!finding.evidence.some(item=>item.key===evidenceKey)) {
+            finding.evidence.push({
+              key:evidenceKey,sourceCode:source.display,targetCode:target.display,
+              inheritedFrom:note.source,noteText:note.noteText,
+              referenceTokens:note.referenceTokens
+            });
+          }
         }
       }
     }
