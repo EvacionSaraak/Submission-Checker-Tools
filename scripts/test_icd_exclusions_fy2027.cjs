@@ -78,6 +78,27 @@ function matched(a,b,type) {
   return compare(a,b).findings.some(row=>row.ruleType===type);
 }
 assert(matched('F45.8','G47.63','Excludes1'),'Direct FY2027 Excludes1');
+
+assert(matched('F45.8','F44.1','Excludes2'),
+  'Match Smart ICD-10 2025 F45 category inheritance for FY2027');
+assert(matched('F45.8','R51.9','Excludes2'),
+  'Match Smart ICD-10 2025 chapter F01-F99 inherited Excludes2 rule');
+const header='chapter,code,codeTitle,noteType,noteText,referencedCodes,referencedCategories';
+const synthetic1=[
+  header,
+  '14,N76,Inflammation,excludes1,abortion related (O00-O07),O00-O07,O00',
+  '14,Block N70-N77,Pelvic inflammatory diseases,excludes1,abortion condition (O00-O07),O00-O07,O00'
+].join('\\n');
+const synthetic2=header+'\\n';
+const syntheticData=local.compileRecords(synthetic1,synthetic2);
+const evidenceResult=local.compareDiagnoses([
+  {type:'Principal',code:'N76.0'},{type:'Secondary',code:'O03.9'}
+],syntheticData);
+assert.equal(evidenceResult.findings.length,1,
+  'Multiple inherited rules must not duplicate the same pair/type');
+assert.equal(evidenceResult.findings[0].evidence.length,2,
+  'Retain both direct and inherited evidence for the same exclusion pair');
+
 assert(matched('F458','G4763','Excludes1'),'Periodless ICD normalization');
 assert(matched('N76.0','O03.9','Excludes1'),'Block N70-N77 -> O00-O07 inherited Excludes1');
 assert(matched('N760','O039','Excludes1'),'Normalized O category range');
