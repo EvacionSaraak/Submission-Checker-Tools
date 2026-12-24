@@ -99,9 +99,25 @@
     return value=>norm(value)===code;
   }
 
+  // The CSV extractor occasionally omits a plain ICD parenthetical, e.g.
+  // "polymyositis (M33.2.-)". Recover only groups consisting *entirely* of
+  // ICD expressions; NEVER guess conditional phrases such as "E08-E13 with
+  // .52" or final-character restrictions from the surrounding prose.
+  function recoverExplicitParentheticals(noteText) {
+    const matches=[];
+    const groups=String(noteText||'').matchAll(/\(([^()]*)\)/g);
+    for(const group of groups) {
+      const tokens=group[1].split(/[,;]/).map(v=>v.trim()).filter(Boolean);
+      if(tokens.length && tokens.every(t=>compileTarget(t)!==null)){
+        for(const token of tokens) if(!matches.includes(token))matches.push(token);
+      }
+    }
+    return matches;
+  }
+
   function compileRecords(ex1Csv,ex2Csv) {
     const bySource=new Map(),blocks=[],chapters=[];
-    const counts={Excludes1:0,Excludes2:0,unparsedReferences:0,unparsedSources:0,nonCodedNotes:0,unparsedTokens:0};
+    const counts={Excludes1:0,Excludes2:0,unparsedReferences:0,unparsedSources:0,nonCodedNotes:0,unparsedTokens:0,recoveredReferences:0};
     for(const [type,csv] of [['Excludes1',ex1Csv],['Excludes2',ex2Csv]]) {
       const rows=parseCSV(csv);
       if(rows[0]?.join(',')!=='chapter,code,codeTitle,noteType,noteText,referencedCodes,referencedCategories')
@@ -113,9 +129,13 @@
         counts[type]++;
         const sourceSpec=sourceIndex(source);
         if(!sourceSpec){counts.unparsedSources++;continue;}
-        const tokens=references.split(';').map(x=>x.trim()).filter(Boolean);
-        const targets=tokens.map(compileTarget).filter(Boolean);
-        const unsupported=tokens.filter(token=>compileTarget(token)===null);
+        const explicitTokens=references.split(';').map(x=>x.trim()).filter(Boolean);
+        const recovered=explicitTokens.length?[]:recoverExplicitParentheticals(noteText);
+        const tokens=explicitTokens.length?explicitTokens:recovered;
+        if(recovered.length)counts.recoveredReferences+=recovered.length;
+        const compiled=tokens.map(token=>({token,match:compileTarget(token)}));
+        const targets=compiled.filter(item=>item.match).map(item=>item.match);
+        const unsupported=compiled.filter(item=>!item.match).map(item=>item.token);
         // Free-text group headings (e.g. "irregular menstruation with:")
         // have no target code. Preserve them as notes, not failed parsing.
         if(!tokens.length)counts.nonCodedNotes++;
@@ -126,7 +146,7 @@
         const entry={type,source,sourceTitle,noteText,chapter,targets,
           referenceTokens:tokens,unsupportedTokens:unsupported,
           hasUnparsed:unsupported.length>0,
-          nonCoded:tokens.length===0};
+          nonCoded:tokens.length===0,recoveredFromNote:recovered.length>0};
         if(sourceSpec.kind==='prefix'){
           if(!bySource.has(sourceSpec.code))bySource.set(sourceSpec.code,[]);
           bySource.get(sourceSpec.code).push(entry);
@@ -224,6 +244,7 @@
   root.IcdExclusionLocal=Object.freeze({
     RELEASE,SMART_URL,LOCAL_FILES,parseCSV,compileRecords,notesFor,
     compareDiagnoses,load,normalize:norm,validCode,compileTarget,
+    recoverExplicitParentheticals,
     _internal:{compileTarget,sourceIndex,inRange}
   });
   if(typeof module!=='undefined' && module.exports)module.exports=root.IcdExclusionLocal;
