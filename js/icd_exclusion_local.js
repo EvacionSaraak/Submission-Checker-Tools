@@ -13,6 +13,44 @@
     Excludes2: '../data/icd10cm_fy2027_excludes2.csv',
     reportableCodes: '../data/icd10cm_fy2027_reportable_codes.txt'
   });
+  // The six codes supplied in the 24-Dec-2026 manual review list are
+  // recognized FY2027 *nonreportable parent/subcategory* codes. They must not
+  // be inserted into reportableCodes, as each requires greater specificity.
+  // Classification only: suggestions are options, NEVER automatic replacements.
+  const REVIEWED_NONREPORTABLE = Object.freeze({
+    M545: {title:'Low back pain', note:'Select a specific low-back-pain diagnosis.'},
+    M5136: {title:'Other intervertebral disc degeneration, lumbar region',
+      note:'Choose based on documented discogenic back pain and/or lower-extremity pain.'},
+    B373: {title:'Candidiasis of vulva and vagina',
+      note:'Choose acute or chronic/recurrent candidiasis from the clinical record.'},
+    M722: {title:'Plantar fascial fibromatosis',
+      note:'Specify the affected foot. Do not equate fibromatosis with plantar fasciitis.'},
+    E8881: {title:'Metabolic syndrome and other insulin resistance',
+      note:'Distinguish metabolic syndrome from the documented insulin-resistance subtype.'},
+    R102: {title:'Pelvic and perineal pain',
+      note:'Specify laterality or suprapubic pain as documented.'}
+  });
+
+  function getCodeStatus(code, data) {
+    const key=norm(code);
+    if (!validCode(key))return {status:'unknown',code:key,children:[]};
+    if(data?.reportableCodes?.has(key))
+      return {status:'reportable',code:key,children:[]};
+    // A valid FY2027 child in the authoritative list establishes that this
+    // prefix is a recognized nonreportable header, not a missing ICD.
+    const children=data?.reportableCodes
+      ? [...data.reportableCodes].filter(value=>value.startsWith(key) && value.length>key.length)
+        .sort().map(value=>value.length>3?value.slice(0,3)+'.'+value.slice(3):value)
+      : [];
+    if(children.length) {
+      const info=REVIEWED_NONREPORTABLE[key]||{};
+      return {status:'nonreportable',code:key,title:info.title||'ICD-10-CM parent category',
+        note:info.note||'A more specific reportable diagnosis code is required.',
+        children};
+    }
+    return {status:'unknown',code:key,children:[]};
+  }
+
   const CHAPTER_RANGES = Object.freeze({
     1:['A00','B99'],2:['C00','D49'],3:['D50','D89'],4:['E00','E89'],
     5:['F01','F99'],6:['G00','G99'],7:['H00','H59'],8:['H60','H95'],
@@ -249,6 +287,7 @@
     RELEASE,SMART_URL,LOCAL_FILES,parseCSV,compileRecords,notesFor,
     compareDiagnoses,load,normalize:norm,validCode,compileTarget,
     recoverExplicitParentheticals,
+    REVIEWED_NONREPORTABLE,getCodeStatus,
     _internal:{compileTarget,sourceIndex,inRange}
   });
   if(typeof module!=='undefined' && module.exports)module.exports=root.IcdExclusionLocal;
