@@ -107,7 +107,6 @@ const checker=require('../js/checker_exclusions.js');
     'A 2025 external response must not convert a code into FY2027 Valid');
   assert(!html.includes('Externally checked (2025)'),
     'External-year response is not a FY2027 verdict');
-    'Successful PHP response should be reported as checked');
   assert(status.textContent.includes('Remote advisory matches: 1'));
   const parentLookup=checker.localLookupHTML('M545',{
     status:'Invalid',ruleType:'Recognized nonreportable ICD',diagnosis2:'-'
