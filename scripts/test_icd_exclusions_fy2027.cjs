@@ -17,6 +17,32 @@ assert.equal(local.compareDiagnoses([{type:'Principal',code:'Z00.00'}],data).noL
   'Existing code with no relevant exclusion must not be sent to remote lookup');
 assert.equal(data.counts.Excludes1,5411);
 assert.equal(data.counts.Excludes2,2529);
+
+assert.equal(data.counts.unparsedTokens,0,
+  'All explicit ICD references in FY2027 Excludes1/Excludes2 must be understood');
+assert.equal(data.counts.nonCodedNotes,271,
+  'Preserve free-text headings instead of labeling them as failed mappings');
+function target(expression,code){
+  const matcher=local.compileTarget(expression);
+  assert(matcher,'Target expression should compile: '+expression);
+  return matcher(code);
+}
+assert(target('A05.-','A05.9'),'Category suffix .- must match descendants');
+assert(!target('A05.-','A06.0'),'Category prefix must not cross categories');
+assert(target('T40.0-T40.2-','T40.29XA'),'Prefix range must include T40.2 descendants');
+assert(!target('T40.0-T40.2-','T40.3X1A'),'Prefix range must stop before T40.3');
+assert(target('F98.2.-F98.3','F98.3'),'Malformed doubled-dot range must work');
+assert(target('I70.2--I70.7-','I70.71'),'Doubled-dash range must work');
+assert(!target('I70.2--I70.7-','I70.8'),'Doubled-dash range upper bound');
+assert(target('J60-J67.9','J67.9'),'Different-length category range');
+assert(!target('J60-J67.9','J68.0'),'Different-length range must stop at upper bound');
+assert(target('Q61.11-Q61.3','Q61.3'),'Mixed-length range should include upper category');
+assert(!target('Q61.11-Q61.3','Q61.4'),'Mixed-length range should exclude next category');
+assert(target('F10.--F19.-','F19.90'),'Malformed double-hyphen range');
+assert(target('F45.8','F458'),'Exact ICD references match periodless codes');
+assert(!target('F45.8','F45.89'),'Exact reference must NOT include descendants');
+assert(!local.compileTarget('arbitrary prose'),'Do not infer codes from unrelated prose');
+
 assert.equal(local.RELEASE,'FY2027 (October 1, 2026)');
 assert(local.parseCSV('A,B\n1,"a,b"\n2,"a ""quote"""\n').length===3);
 assert.equal(local.parseCSV('A,B\n1,"a,b"\n2,"a ""quote"""\n')[2][1],'a "quote"');
