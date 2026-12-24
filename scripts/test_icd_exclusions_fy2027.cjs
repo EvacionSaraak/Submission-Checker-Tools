@@ -88,8 +88,8 @@ const synthetic1=[
   header,
   '14,N76,Inflammation,excludes1,abortion related (O00-O07),O00-O07,O00',
   '14,Block N70-N77,Pelvic inflammatory diseases,excludes1,abortion condition (O00-O07),O00-O07,O00'
-].join('\\n');
-const synthetic2=header+'\\n';
+].join('\n');
+const synthetic2=header+'\n';
 const syntheticData=local.compileRecords(synthetic1,synthetic2);
 const evidenceResult=local.compareDiagnoses([
   {type:'Principal',code:'N76.0'},{type:'Secondary',code:'O03.9'}
