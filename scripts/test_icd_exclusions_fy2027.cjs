@@ -68,12 +68,14 @@ assert.equal(x.status,'Review');
 assert.equal(x.inheritedFrom,'Block N70-N77');
 assert(compare('ZZZ999','F45.8').noLocalNotes.includes('ZZZ999'),
   'No local notes should be explicitly distinguished from verified conflicts');
-// A code with a free-text reference but no reliably parsed target is
-// not silently cleared by the matcher.
+// Context headings without coded targets are retained as explanatory notes,
+// not mistaken for invalid/unsupported ICD references.
 const unusual=local.compareDiagnoses([
   {type:'Principal',code:'N76.82'}
 ],data);
-assert(unusual.incompleteReferences.includes('N76.82'));
+assert(!unusual.incompleteReferences.includes('N76.82'));
+assert(local.notesFor('N76.82',data).some(note=>note.nonCoded),
+  'Retain contextual headings in the local modal');
 
 // All results now open an internal modal, including local FY2027 results.
 // The external iframe URL must include only a diagnosis, never claim data.
