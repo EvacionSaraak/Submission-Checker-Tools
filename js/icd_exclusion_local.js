@@ -75,10 +75,10 @@
     //   O00-O07 (category range); T40.0-T40.2- (prefix range).
     // It also contains incidental spaces and variants like F98.2.-F98.3.
     // Do not assume an undashed four-character code means all descendants.
-    let token=String(raw||'').trim().toUpperCase().replace(/\\s+/g,'');
+    let token=String(raw||'').trim().toUpperCase().replace(/\s+/g,'');
     if(!token)return null;
-    token=token.replace(/\\.-(?=[A-Z][A-Z0-9]{2})/g,'-');
-    const match=/^([A-Z][A-Z0-9]{2}(?:\\.[A-Z0-9]+)?)-([A-Z][A-Z0-9]{2}(?:\\.[A-Z0-9]+)?)(?:\\.-|-)?$/.exec(token);
+    token=token.replace(/\.-(?=[A-Z][A-Z0-9]{2})/g,'-');
+    const match=/^([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)-([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)(?:\.-|-)?$/.exec(token);
     if(match) {
       const lo=norm(match[1]),hi=norm(match[2]);
       if(lo.length!==hi.length || lo>hi)return null;
@@ -88,9 +88,9 @@
         return candidate.length===lo.length && candidate>=lo && candidate<=hi;
       };
     }
-    const prefix=/(?:\\.-|-)$/.test(token);
-    const stripped=token.replace(/(?:\\.-|-)$/,'');
-    if(!/^[A-Z][A-Z0-9]{2}(?:\\.[A-Z0-9]+)?$/.test(stripped))return null;
+    const prefix=/(?:\.-|-)$/.test(token);
+    const stripped=token.replace(/(?:\.-|-)$/,'');
+    if(!/^[A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?$/.test(stripped))return null;
     const code=norm(stripped);
     if(prefix || code.length===3)
       return value=>norm(value).startsWith(code);
