@@ -18,6 +18,17 @@ assert.equal(local.compareDiagnoses([{type:'Principal',code:'Z00.00'}],data).noL
 assert.equal(data.counts.Excludes1,5411);
 assert.equal(data.counts.Excludes2,2529);
 
+assert.equal(data.counts.unparsedSources,0,
+  'No source ICD categories or singleton blocks may be discarded');
+assert(local.notesFor('T07',data).some(note=>note.source==='Block T07'),
+  'Singleton T07 block exclusions must be inherited by T07');
+assert(matchedT07(), 'Singleton T07 block must apply matching Excludes1');
+function matchedT07() {
+  const result=local.compareDiagnoses([
+    {type:'Principal',code:'T07'},{type:'Secondary',code:'T63.4'}
+  ],data);
+  return result.findings.some(row=>row.ruleType==='Excludes1' && row.inheritedFrom==='Block T07');
+}
 assert.equal(data.counts.unparsedTokens,0,
   'All explicit ICD references in FY2027 Excludes1/Excludes2 must be understood');
 assert(data.counts.nonCodedNotes>=240 && data.counts.nonCodedNotes<=260,
