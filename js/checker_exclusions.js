@@ -131,7 +131,10 @@
     const secondary=normalizedCode(context?.diagnosis2);
     const related=secondary && /^[A-Z][A-Z0-9]{2,7}$/.test(secondary)?secondary:null;
     const engine=window.IcdExclusionLocal;
-    const known=Boolean(rules?.reportableCodes?.has(code));
+    const codeStatus=engine.getCodeStatus
+      ? engine.getCodeStatus(code,rules)
+      : {status:rules?.reportableCodes?.has(code)?'reportable':'unknown',children:[]};
+    const known=codeStatus.status==='reportable';
     const seen=new Set(),entries=[];
     for(const [owner,other] of [[code,related],[related,code]]) {
       if(!owner)continue;
@@ -159,7 +162,15 @@
         sanitizeForHTML(assessment)+'</td></tr>';
     }).join('');
     const evidence=Array.isArray(context?.evidence)?context.evidence:[];
-    return '<p><strong>FY2027 reportable ICD:</strong> '+(known?'Yes':'Not found')+
+    return '<p><strong>FY2027 code status:</strong> '+
+      (known?'Reportable':codeStatus.status==='nonreportable'?'Recognized, not reportable':'Not found')+
+      '</p>'+
+      (codeStatus.status==='nonreportable'
+        ? '<p><strong>Meaning:</strong> '+sanitizeForHTML(codeStatus.title||'')+
+          '. '+sanitizeForHTML(codeStatus.note||'')+'</p>'+
+          '<p><strong>Specific FY2027 code options (not automatic replacements):</strong> '+
+          sanitizeForHTML((codeStatus.children||[]).join(', '))+'</p>'
+        : '')+
       '</p><p><strong>Reference:</strong> Local ICD-10-CM FY2027 (October 2026 onward)</p>'+
       (related?'<p><strong>Compared with:</strong> '+sanitizeForHTML(icdLabel(related))+'</p>':'')+
       '<p>Excludes1 is a coding-review flag; Excludes2 is informational. '+
@@ -316,7 +327,7 @@
             return resolve(null);
           }
           const rows=[], reviewClaims=new Set();
-          let ex1=0,ex2=0,unverified=0,knownCodes=0;
+          let ex1=0,ex2=0,unverified=0,knownCodes=0,recognizedParents=0;
           claims.forEach((claim,index)=>{
             const claimId=getDirectChildText(claim,'ID') || 'Unknown-'+(index+1);
             const diagnoses=extractClaimDiagnoses(claim);
@@ -346,8 +357,10 @@
             const incomplete=new Set(local.incompleteReferences.map(normalizedCode));
             const contextual=new Set((local.requiresContextReview||[]).map(normalizedCode));
             for(const [code,diagnosis] of unique) {
-              const known=Boolean(rules.reportableCodes?.has(code));
-              const unresolved=!known;
+              const codeStatus=engine.getCodeStatus
+                ? engine.getCodeStatus(code,rules)
+                : {status:rules.reportableCodes?.has(code)?'reportable':'unknown'};
+              const known=codeStatus.status==='reportable';
               if(known) {
                 knownCodes++;
                 if(!findingCodes.has(code)) {
@@ -361,6 +374,18 @@
                         'No exclusion conflict detected against other diagnoses in this claim.')
                   });
                 }
+              } else if(codeStatus.status==='nonreportable') {
+                recognizedParents++;
+                rows.push({
+                  claimId,claimIndex:index,status:'Review',
+                  diagnosis1:diagnosis.code,diagnosis2:'-',
+                  ruleType:'Recognized nonreportable ICD',source:'Local FY2027',
+                  remarks:'ICD '+diagnosis.code+' ('+codeStatus.title+
+                    ') is recognized in FY2027 but is not reportable on its own. '+
+                    codeStatus.note+' More specific FY2027 codes: '+
+                    codeStatus.children.join(', ')+
+                    '. Select based on clinical documentation; no automatic substitution.'
+                });
               } else {
                 unverified++;
                 rows.push({
@@ -451,7 +476,8 @@
             ' | Excludes1 pairs for review: '+ex1+
             ' | Excludes2 informational pairs: '+ex2+
             ' | Valid reportable ICD codes: '+knownCodes+
-            ' | Codes absent from FY2027 list: '+unverified+
+            ' | Recognized nonreportable ICD codes: '+recognizedParents+
+            ' | Codes not recognized locally: '+unverified+
             ' | Source: '+engine.RELEASE+
             ' | Smart ICD-10 2025 responses: '+remoteChecked+
             ' | Remote advisory matches: '+remoteMatches+
