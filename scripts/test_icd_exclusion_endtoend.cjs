@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const local=require('../js/icd_exclusion_local.js');
 
 function element(tagName,textContent,children=[]) {
   return {tagName,localName:tagName,nodeName:tagName,textContent:textContent||'',children};
@@ -17,7 +18,8 @@ function claim(id,secondary) {
   ]);
 }
 const claims=[claim('DUPLICATE-TEST','G47.63'),claim('DUPLICATE-TEST','F45.8'),
-  element('Claim','',[element('ID','KNOWN-ICD'),makeDx('Principal','N760')])];
+  element('Claim','',[element('ID','KNOWN-ICD'),makeDx('Principal','N760')]),
+  element('Claim','',[element('ID','REVIEWED-PARENT'),makeDx('Principal','M54.5')])];
 const documentXml={
   getElementsByTagName(name){
     if(name==='Claim')return claims;
@@ -59,7 +61,8 @@ global.window={
   IcdExclusionLocal:{
     RELEASE:'FY2027 (October 1, 2026)',
     normalize(code){return String(code||'').replace(/\./g,'').toUpperCase();},
-    async load(){return {reportableCodes:new Set(['N760','G4763','F458'])};},
+    async load(){return {reportableCodes:new Set(['N760','G4763','F458','M5450','M5451','M5459'])};},
+    getCodeStatus:local.getCodeStatus,
     compareDiagnoses(diagnoses){
       return {findings:[],noLocalNotes:diagnoses.some(d=>d.code==='ZZZ999')?['ZZZ999']:[],
         incompleteReferences:diagnoses.some(d=>d.code==='N760')?['N760']:[]};
@@ -88,6 +91,10 @@ const checker=require('../js/checker_exclusions.js');
     'Identical claim IDs must not leak exclusion findings across claims');
   assert(html.includes('style="text-decoration:underline'),
     'Every diagnosis submitted to the external lookup must be underlined');
+  assert(html.includes('ICD M54.5 (Low back pain) is recognized in FY2027 but is not reportable on its own.'),
+    'Known nonreportable parent must be recognized locally and provide a specific reason');
+  assert(html.includes('M54.50, M54.51, M54.59'),
+    'List valid FY2027 child codes rather than accepting parent as billable');
   assert(html.includes('Valid reportable FY2027 ICD-10-CM code'),
     'Known FY2027 ICD with incomplete exclusion prose must not be Unknown');
   assert(!html.includes('data-smart-lookup="N760"'),
