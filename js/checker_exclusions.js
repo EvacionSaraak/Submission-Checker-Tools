@@ -251,7 +251,7 @@
       const button=event.target && event.target.closest
         ? event.target.closest('button[data-icd-lookup-id]'):null;
       if(button)openLookupModal(button.getAttribute('data-icd-lookup-id'));
-    });;
+    });
   }
 
   function runExclusionCheck() {
