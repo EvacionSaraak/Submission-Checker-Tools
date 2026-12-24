@@ -128,27 +128,47 @@
 
   function localLookupHTML(code,context) {
     const rules=activeLocalRules;
-    const notes=rules&&window.IcdExclusionLocal.notesFor
-      ? window.IcdExclusionLocal.notesFor(code,rules):[];
+    const secondary=normalizedCode(context?.diagnosis2);
+    const related=secondary && /^[A-Z][A-Z0-9]{2,7}$/.test(secondary)?secondary:null;
+    const engine=window.IcdExclusionLocal;
     const known=Boolean(rules?.reportableCodes?.has(code));
-    const companion=normalizedCode(context?.diagnosis2);
-    const matches=window.IcdExclusionLocal;
-    const rows=notes.map(note=>{
-      const hits=(note.targets||[]).some(match=>companion && match(companion));
-      return '<tr><td>'+sanitizeForHTML(note.type)+'</td><td>'+
+    const seen=new Set(),entries=[];
+    for(const [owner,other] of [[code,related],[related,code]]) {
+      if(!owner)continue;
+      const notes=rules&&engine.notesFor?engine.notesFor(owner,rules):[];
+      for(const note of notes) {
+        const key=owner+'|'+note.type+'|'+note.source+'|'+note.noteText;
+        if(seen.has(key))continue;
+        seen.add(key);
+        const matches=other&&note.targets.some(match=>match(other));
+        entries.push({owner,note,matches});
+      }
+    }
+    const rows=entries.map(({owner,note,matches})=>{
+      const assessment=note.nonCoded?
+        'Contextual note — no coded target':
+        note.hasUnparsed?'Needs manual coding review':
+        related?(matches?'Matches this pair':'No match for this pair'):
+          'No second diagnosis selected';
+      return '<tr><td>'+sanitizeForHTML(icdLabel(owner))+'</td><td>'+
+        sanitizeForHTML(note.type)+'</td><td>'+
         sanitizeForHTML(note.source)+'</td><td>'+
         sanitizeForHTML(note.noteText)+'</td><td>'+
-        (companion?(hits?'Matches '+sanitizeForHTML(icdLabel(companion)):'No direct match'):'—')+
-        '</td></tr>';
+        sanitizeForHTML((note.referenceTokens||[]).join('; ')||'—')+'</td><td>'+
+        sanitizeForHTML(assessment)+'</td></tr>';
     }).join('');
+    const evidence=Array.isArray(context?.evidence)?context.evidence:[];
     return '<p><strong>FY2027 reportable ICD:</strong> '+(known?'Yes':'Not found')+
-      '</p><p><strong>Reference:</strong> Local ICD-10-CM FY2027 (October 2026 onward)'+
-      '</p><p>Excludes1 is a coding-review flag; Excludes2 is informational. '+
-      'An absence of matched notes does not establish clinical appropriateness.</p>'+
-      (notes.length?'<div style="overflow-x:auto"><table class="table table-sm table-bordered table-dark">'+
-        '<thead><tr><th>Type</th><th>Inherited from</th><th>Note</th>'+
-        '<th>Against shown diagnosis</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
-        '<p>No exclusion notes were indexed for this code in the local reference.</p>');
+      '</p><p><strong>Reference:</strong> Local ICD-10-CM FY2027 (October 2026 onward)</p>'+
+      (related?'<p><strong>Compared with:</strong> '+sanitizeForHTML(icdLabel(related))+'</p>':'')+
+      '<p>Excludes1 is a coding-review flag; Excludes2 is informational. '+
+      'A match is not automatic proof of inappropriate clinical coding.</p>'+
+      (evidence.length>1?'<p><strong>Matching supporting rules:</strong> '+
+        evidence.length+' source notes apply to this pair.</p>':'')+
+      (rows?'<div style="overflow-x:auto"><table class="table table-sm table-bordered table-dark">'+
+        '<thead><tr><th>ICD</th><th>Type</th><th>Inherited from</th><th>Note</th>'+
+        '<th>Reference</th><th>Assessment</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
+        '<p>No exclusion notes were indexed for these code(s) in the local reference.</p>');
   }
 
   function remoteLookupHTML(code) {
@@ -308,7 +328,7 @@
               if(finding.ruleType==='Excludes1'){ex1++;reviewClaims.add(claimId);}
               else ex2++;
               rows.push({
-                claimId,status:finding.status,
+                claimId,status:finding.status,evidence:finding.evidence,
                 diagnosis1:finding.diagnosis1,diagnosis2:finding.diagnosis2,
                 ruleType:finding.ruleType,source:'Local FY2027',
                 remarks:'Inherited from '+finding.inheritedFrom+': '+
