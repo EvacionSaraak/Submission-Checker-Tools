@@ -198,7 +198,7 @@ renderer.openLookupModal(ids[0]);
 let modal=elements.get('icd-exclusion-lookup-modal');
 assert(modal,'Lookup modal should be created');
 const modalBody=modal.querySelector('#icd-exclusion-lookup-body');
-assert(modalBody.innerHTML.includes('FY2027 reportable ICD'));
+assert(modalBody.innerHTML.includes('FY2027 code status'));
 assert(!modalBody.innerHTML.includes('iframe'),'Local result uses a table/HTML, not external iframe');
 renderer.openLookupModal(ids[1]);
 assert(modalBody.innerHTML.includes('<iframe'));
