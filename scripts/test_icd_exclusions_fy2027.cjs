@@ -49,41 +49,58 @@ const unusual=local.compareDiagnoses([
 ],data);
 assert(unusual.incompleteReferences.includes('N76.82'));
 
-// The UI must not send XML or patient/claim data to a third party.
-// A click opens the site's documented ICD tabular fragment and underlines the
-// ICD for which the manual lookup page was opened.
-const table={
-  style:{},innerHTML:'',handlers:{},
-  addEventListener(name,fn){this.handlers[name]=fn;},
-  querySelectorAll(){return [this.testCell];},
-  testCell:{style:{},getAttribute(name){return name==='data-icd-code'?'N760':'';}}
+// All results now open an internal modal, including local FY2027 results.
+// The external iframe URL must include only a diagnosis, never claim data.
+const elements=new Map(),body={appendChild(node){elements.set(node.id,node);}};
+const opened=[];
+function modalNode(tag){
+  const el={tagName:tag,style:{},handlers:{},children:{},attributes:{},
+    innerHTML:'',textContent:'',
+    addEventListener(name,fn){this.handlers[name]=fn;},
+    setAttribute(k,v){this.attributes[k]=v;},
+    querySelector(selector){return this.children[selector]||null;},
+    querySelectorAll(){return [];},
+    showModal(){opened.push('shown');},
+    close(){opened.push('closed');}
+  };
+  if(tag==='dialog'){
+    el.id='icd-exclusion-lookup-modal';
+    el.children['#icd-exclusion-modal-close']=modalNode('button');
+    el.children['#icd-exclusion-lookup-title']=modalNode('strong');
+    el.children['#icd-exclusion-lookup-body']=modalNode('div');
+  }
+  return el;
+}
+global.document={
+  body,
+  getElementById(id){return elements.get(id)||null;},
+  querySelectorAll(){return [];},
+  createElement(tag){return modalNode(tag);}
 };
-global.document={createElement(tag){assert.equal(tag,'table');return table;}};
-const urls=[];
-global.window={
-  IcdExclusionLocal:local,
-  open(...args){urls.push(args);}
-};
-Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText(value){assert.equal(value,'N760');return Promise.resolve();}}}});
+global.window={IcdExclusionLocal:local};
 const renderer=require('../js/checker_exclusions.js');
-const rendered=renderer.renderExclusionResultsTable([{
-  claimId:'TEST1',status:'Unverified',diagnosis1:'N760',
-  diagnosis2:'-',ruleType:'External review',remarks:'Requires manual check',
-  externalCode:'N760'
-}]);
-assert.equal(rendered,table);
-assert(table.innerHTML.includes('data-smart-lookup="N760"'));
-assert(!table.innerHTML.includes('text-decoration:underline'));
-const button={
-  getAttribute(key){return key==='data-smart-lookup'?'N760':'';},
-  set textContent(value){this._text=value;}
-};
-table.handlers.click({target:{closest(){return button;}}});
-assert.equal(table.testCell.style.textDecoration,'underline');
-assert.equal(urls.length,1);
-assert.equal(urls[0][0],'https://smarticd10.health.belgium.be/default.php#!tabular/2025/N76.0');
-assert(!urls[0][0].includes('TEST1') && urls[0][0].endsWith('/N76.0'),
-  'External lookup must use exact ICD in fragment, never send claim data');
+const table=renderer.renderExclusionResultsTable([
+  {claimId:'PRIVATE-CLAIM',status:'Valid',diagnosis1:'N760',
+    diagnosis2:'-',ruleType:'ICD code',remarks:'Valid locally'},
+  {claimId:'PRIVATE-CLAIM',status:'Unverified',diagnosis1:'ZZZ999',
+    diagnosis2:'-',ruleType:'External review',externalCode:'ZZZ999'}
+]);
+assert(table.innerHTML.includes('data-icd-lookup-id="'));
+assert.equal((table.innerHTML.match(/>View lookup</g)||[]).length,2);
+const ids=[...table.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)].map(x=>x[1]);
+assert.equal(ids.length,2);
+renderer.openLookupModal(ids[0]);
+let modal=elements.get('icd-exclusion-lookup-modal');
+assert(modal,'Lookup modal should be created');
+const modalBody=modal.querySelector('#icd-exclusion-lookup-body');
+assert(modalBody.innerHTML.includes('FY2027 reportable ICD'));
+assert(!modalBody.innerHTML.includes('iframe'),'Local result uses a table/HTML, not external iframe');
+renderer.openLookupModal(ids[1]);
+assert(modalBody.innerHTML.includes('<iframe'));
+assert(modalBody.innerHTML.includes('#!tabular/2025/ZZZ.999'));
+assert(!modalBody.innerHTML.includes('PRIVATE-CLAIM'),'Never transmit claim IDs to embedded website');
+assert(modalBody.innerHTML.includes('open this ICD lookup directly'),
+  'If external iframe is blocked, manual link must remain available');
 renderer.attachExclusionLookupButtons(table);
-assert.equal(Object.keys(table.handlers).length,1,'Do not add duplicate lookup listeners');
-console.log('PASS FY2027: full code index, inherited matching, manual lookup and cloned-table handler support.');
+assert.equal(Object.keys(table.handlers).length,1,'Do not register duplicate table handlers');
+console.log('PASS FY2027: full code index, inherited matching, local modal, remote iframe and safe fallback.');
