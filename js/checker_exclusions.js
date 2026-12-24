@@ -139,6 +139,7 @@
       context?.status==='Valid';
     let verdict='Unknown',reason='',action='';
     if(context?.ruleType==='Excludes1' && hasTarget) {
+      verdict='Invalid';
       reason='Diagnosis '+source+' has an Excludes1 conflict with diagnosis '+
         icdLabel(target)+' in this claim.';
       action='Review whether the two conditions are unrelated before deciding if they can be reported together.';
@@ -150,7 +151,7 @@
       reason='Diagnosis '+source+' was not found in the local ICD reference.';
       action='Check this ICD against the appropriate coding reference.';
     }
-    const color=verdict==='Valid'?'#86dda5':'#f7d27a';
+    const color=verdict==='Valid'?'#86dda5':verdict==='Invalid'?'#ff9a9a':'#f7d27a';
     return '<div style="font-size:1.3rem;font-weight:700;color:'+color+'">'+verdict+'</div>'+
       '<p style="margin:12px 0 0">'+sanitizeForHTML(reason)+'</p>'+
       (action?'<p style="margin:12px 0 0"><strong>Action:</strong> '+
@@ -321,11 +322,11 @@
               ex1++;
               reviewClaims.add(claimId);
               rows.push({
-                claimId,status:'Unknown',evidence:finding.evidence,
+                claimId,status:'Invalid',evidence:finding.evidence,
                 diagnosis1:finding.diagnosis1,diagnosis2:finding.diagnosis2,
                 ruleType:'Excludes1',source:'Local FY2027',
-                remarks:'Diagnosis '+finding.diagnosis1+' conflicts with '+finding.diagnosis2+
-                  ' (Excludes1). Potentially invalid together; check whether the conditions are unrelated.'
+                remarks:'Invalid diagnosis combination: '+finding.diagnosis1+' and '+finding.diagnosis2+
+                  ' (Excludes1). Review whether the conditions are unrelated.'
               });
             });
             // This is an EXCLUSION checker, not a code reportability validator.
