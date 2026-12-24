@@ -18,7 +18,7 @@ function claim(id,secondary) {
   ]);
 }
 const claims=[claim('DUPLICATE-TEST','G47.63'),claim('DUPLICATE-TEST','F45.8'),
-  element('Claim','',[element('ID','KNOWN-ICD'),makeDx('Principal','N760')]),
+  element('Claim','',[element('ID','KNOWN-ICD'),makeDx('Principal','N760'),makeDx('Secondary','G47.63')]),
   element('Claim','',[element('ID','REVIEWED-PARENT'),makeDx('Principal','M54.5')])];
 const documentXml={
   getElementsByTagName(name){
@@ -64,7 +64,13 @@ global.window={
     async load(){return {reportableCodes:new Set(['N760','G4763','F458','M5450','M5451','M5459'])};},
     getCodeStatus:local.getCodeStatus,
     compareDiagnoses(diagnoses){
-      return {findings:[],noLocalNotes:diagnoses.some(d=>d.code==='ZZZ999')?['ZZZ999']:[],
+      const infoOnly=diagnoses.some(d=>d.code==='N760') &&
+        diagnoses.some(d=>d.code==='G47.63');
+      return {findings:infoOnly?[{
+          ruleType:'Excludes2',status:'Info',diagnosis1:'N760',
+          diagnosis2:'G47.63',inheritedFrom:'Test',
+          remarks:'EXCLUDES2_INFO_ONLY_MARKER',evidence:[]
+        }]:[],noLocalNotes:diagnoses.some(d=>d.code==='ZZZ999')?['ZZZ999']:[],
         incompleteReferences:diagnoses.some(d=>d.code==='N760')?['N760']:[]};
     },
     SMART_URL:'https://smarticd10.health.belgium.be/default.php'
@@ -97,6 +103,10 @@ const checker=require('../js/checker_exclusions.js');
     'Known nonreportable parent must be recognized locally and provide a specific reason');
   assert(html.includes('M54.50, M54.51, M54.59'),
     'List valid FY2027 child codes rather than accepting parent as billable');
+  assert(!html.includes('EXCLUDES2_INFO_ONLY_MARKER'),
+    'Excludes2 informational findings should not produce result rows');
+  assert(!html.includes('<td>Info</td>'),
+    'No Info status should appear in the main ICD results');
   assert(html.includes('Valid reportable FY2027 ICD-10-CM code'),
     'Known FY2027 ICD with incomplete exclusion prose must not be Unknown');
   assert(!html.includes('data-smart-lookup="N760"'),
