@@ -92,6 +92,8 @@ const checker=require('../js/checker_exclusions.js');
     'Known FY2027 ICD with incomplete exclusion prose must not be Unknown');
   assert(!html.includes('data-smart-lookup="N760"'),
     'Known ICD must not trigger PHP lookup simply because a note has unparsed prose');
+  assert(html.includes('ICD ZZZ.999: Smart ICD-10 2025 returned'),
+    'Returned PHP remarks must name the ICD for copying and review');
   assert(html.includes('Externally checked (2025)'),
     'Successful PHP response should be reported as checked');
   assert(status.textContent.includes('Remote advisory matches: 1'));
