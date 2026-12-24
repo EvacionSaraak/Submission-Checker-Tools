@@ -109,5 +109,24 @@ const checker=require('../js/checker_exclusions.js');
     'External-year response is not a FY2027 verdict');
     'Successful PHP response should be reported as checked');
   assert(status.textContent.includes('Remote advisory matches: 1'));
+  const parentLookup=checker.localLookupHTML('M545',{
+    status:'Invalid',ruleType:'Recognized nonreportable ICD',diagnosis2:'-'
+  });
+  assert(parentLookup.includes('>Invalid</div>'));
+  assert(parentLookup.includes('NOT reportable as submitted'));
+  assert(parentLookup.includes('M54.50, M54.51, M54.59'));
+  assert(parentLookup.includes('<details'), 'Raw inherited exclusion notes should be collapsed');
+  const validLookup=checker.localLookupHTML('N760',{
+    status:'Valid',ruleType:'ICD code',diagnosis2:'-'
+  });
+  assert(validLookup.includes('>Valid</div>'),
+    'Code confirmed in FY2027 reportable index should open as Valid');
+  const conflictLookup=checker.localLookupHTML('F458',{
+    status:'Unknown',ruleType:'Excludes1',diagnosis2:'G4763'
+  });
+  assert(conflictLookup.includes('>Unknown</div>'),
+    'Excludes1 is contextual and must not become automatically Invalid');
+  assert(conflictLookup.includes('Excludes1 flags a possible conflict'));
+
   console.log('PASS exclusion end-to-end: duplicate IDs, remote dedupe, underlining, advisory-only classification.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
