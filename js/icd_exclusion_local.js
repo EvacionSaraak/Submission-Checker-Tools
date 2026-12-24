@@ -77,15 +77,17 @@
     // Do not assume an undashed four-character code means all descendants.
     let token=String(raw||'').trim().toUpperCase().replace(/\s+/g,'');
     if(!token)return null;
-    token=token.replace(/\.-(?=[A-Z][A-Z0-9]{2})/g,'-');
-    const match=/^([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)-([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)(?:\.-|-)?$/.exec(token);
+    token=token.replace(/\.-/g,'-').replace(/--+/g,'-');
+    const match=/^([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)-([A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]+)?)-?$/.exec(token);
     if(match) {
       const lo=norm(match[1]),hi=norm(match[2]);
-      if(lo.length!==hi.length || lo>hi)return null;
-      return code=>{
-        const value=norm(code);
-        const candidate=value.slice(0,lo.length);
-        return candidate.length===lo.length && candidate>=lo && candidate<=hi;
+      if(lo>hi)return null;
+      // The reference contains unequal-length intervals (J60-J67.9,
+      // M43.3-M43.5X9). Compare normalized code order, including descendants
+      // of the inclusive upper endpoint, without inventing unrelated targets.
+      return value=>{
+        const candidate=norm(value);
+        return candidate>=lo && (candidate<=hi || candidate.startsWith(hi));
       };
     }
     const prefix=/(?:\.-|-)$/.test(token);
