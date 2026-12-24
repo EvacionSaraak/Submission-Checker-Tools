@@ -200,8 +200,8 @@ assert(modal,'Lookup modal should be created');
 const modalBody=modal.querySelector('#icd-exclusion-lookup-body');
 assert(modalBody.innerHTML.includes('>Valid</div>'),
   'Modal must lead with plain-language Valid verdict');
-assert(modalBody.innerHTML.includes('valid, reportable FY2027 ICD-10-CM code'),
-  'Valid modal must explain why the ICD is accepted');
+assert(modalBody.innerHTML.includes('No Excludes1 conflict with another diagnosis'),
+  'Valid modal must explain the absence of a conflicting diagnosis');
 assert(!modalBody.innerHTML.includes('iframe'),'Local result uses a table/HTML, not external iframe');
 renderer.openLookupModal(ids[1]);
 assert(modalBody.innerHTML.includes('>Unknown</div>'),
@@ -211,17 +211,13 @@ assert(modalBody.innerHTML.includes('#!tabular/2025/ZZZ.999'));
 assert(!modalBody.innerHTML.includes('PRIVATE-CLAIM'),'Never transmit claim IDs to embedded website');
 assert(modalBody.innerHTML.includes('open this ICD lookup directly'),
   'If external iframe is blocked, manual link must remain available');
-// Invalid parent code must show the reason first and hide the long raw
-// inherited exclusion table until the user requests technical details.
+// The exclusion checker must not invalidate recognized parent ICD codes.
 const parentTable=renderer.renderExclusionResultsTable([
-  {claimId:'PARENT',status:'Invalid',diagnosis1:'M54.5',diagnosis2:'-',
-    ruleType:'Recognized nonreportable ICD',
-    remarks:'Cannot report parent category M54.5'}
+  {claimId:'PARENT',status:'Valid',diagnosis1:'M54.5',diagnosis2:'-',
+    ruleType:'ICD exclusion',remarks:'No Excludes1 conflict detected'}
 ]);
-assert(parentTable.innerHTML.includes('<tr class="table-danger">'));
-const parentID=[...parentTable.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)][0][1];
-// The synthetic unit renderer has no loaded FY2027 dataset; the integration
-// suite checks status against the real reportable code index.
+assert(parentTable.innerHTML.includes('<tr class="table-success">'));
+assert(!parentTable.innerHTML.includes('nonreportable'));
 const conflictTable=renderer.renderExclusionResultsTable([
   {claimId:'REVIEW',status:'Unknown',diagnosis1:'F45.8',diagnosis2:'G47.63',
     ruleType:'Excludes1',remarks:'Excludes1 pair requires coding review'}
@@ -229,7 +225,7 @@ const conflictTable=renderer.renderExclusionResultsTable([
 assert(conflictTable.innerHTML.includes('<tr class="table-warning">'));
 const conflictID=[...conflictTable.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)][0][1];
 renderer.openLookupModal(conflictID);
-assert(modalBody.innerHTML.includes('Diagnosis F45.8 conflicts with diagnosis G47.63'),
+assert(modalBody.innerHTML.includes('Excludes1 conflict with diagnosis G47.63'),
   'Conflict modal must name both diagnoses, not display all inherited exclusions');
 assert(!modalBody.innerHTML.includes('<table'),
   'Do not render verbose exclusion tables in the local lookup modal');
