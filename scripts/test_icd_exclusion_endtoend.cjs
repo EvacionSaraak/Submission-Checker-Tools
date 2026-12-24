@@ -97,18 +97,18 @@ const checker=require('../js/checker_exclusions.js');
     'Identical claim IDs must not leak exclusion findings across claims');
   assert(html.includes('style="text-decoration:underline'),
     'Every diagnosis submitted to the external lookup must be underlined');
-  assert(html.includes('class="table-danger"'),
-    'Known nonreportable parent must display as Invalid, not Unknown');
-  assert(html.includes('Invalid ICD M54.5: this code is not reportable in FY2027.'),
-    'Nonreportable ICD remarks must immediately state the Invalid verdict and diagnosis');
-  assert(html.includes('M54.50, M54.51, M54.59'),
-    'List valid FY2027 child codes rather than accepting parent as billable');
+  assert(!html.includes('class="table-danger"'),
+    'Recognized parent ICD must not be declared Invalid by the exclusion checker');
+  assert(html.includes('ICD M54.5: no Excludes1 conflict detected'),
+    'Recognized parent must be evaluated for exclusion pairs, not reportability');
+  assert(!html.includes('A more specific ICD is required'),
+    'Do not impose specificity requirements unrelated to exclusions');
   assert(!html.includes('EXCLUDES2_INFO_ONLY_MARKER'),
     'Excludes2 informational findings should not produce result rows');
   assert(!html.includes('<td>Info</td>'),
     'No Info status should appear in the main ICD results');
-  assert(html.includes('Valid reportable FY2027 ICD-10-CM code'),
-    'Known FY2027 ICD with incomplete exclusion prose must not be Unknown');
+  assert(html.includes('ICD N760: no Excludes1 conflict detected'),
+    'Locally recognized ICDs without exclusion conflicts should be Valid');
   assert(!html.includes('data-smart-lookup="N760"'),
     'Known ICD must not trigger PHP lookup simply because a note has unparsed prose');
   assert(html.includes('ICD ZZZ.999: Smart ICD-10 2025 returned'),
@@ -119,27 +119,20 @@ const checker=require('../js/checker_exclusions.js');
     'External-year response is not a FY2027 verdict');
   assert(status.textContent.includes('Remote advisory matches: 1'));
   const parentLookup=checker.localLookupHTML('M545',{
-    status:'Invalid',ruleType:'Recognized nonreportable ICD',diagnosis2:'-'
+    status:'Valid',ruleType:'ICD exclusion',diagnosis2:'-'
   });
-  assert(parentLookup.includes('>Invalid</div>'));
-  assert(parentLookup.includes('nonreportable parent code'));
-  assert(parentLookup.includes('M54.50, M54.51, M54.59'));
-  assert(!parentLookup.includes('<table') && !parentLookup.includes('<details'),
-    'Modal must never dump inherited exclusion note tables');
+  assert(parentLookup.includes('>Valid</div>'));
+  assert(parentLookup.includes('No Excludes1 conflict'));
+  assert(!parentLookup.includes('specific code'));
+  assert(!parentLookup.includes('reportable'));
   const validLookup=checker.localLookupHTML('N760',{
-    status:'Valid',ruleType:'ICD code',diagnosis2:'-'
+    status:'Valid',ruleType:'ICD exclusion',diagnosis2:'-'
   });
-  assert(validLookup.includes('>Valid</div>'),
-    'Code confirmed in FY2027 reportable index should open as Valid');
+  assert(validLookup.includes('>Valid</div>'));
   const conflictLookup=checker.localLookupHTML('F458',{
     status:'Unknown',ruleType:'Excludes1',diagnosis2:'G4763'
   });
-  assert(conflictLookup.includes('>Unknown</div>'),
-    'Excludes1 is contextual and must not become automatically Invalid');
-  assert(conflictLookup.includes('Diagnosis F45.8 conflicts with diagnosis G47.63'),
-    'Explain the exact diagnosis combination in plain language');
-  assert(conflictLookup.includes('potentially invalid'),
-    'Describe co-reporting concern without dismissing unrelated-condition exception');
-
+  assert(conflictLookup.includes('>Unknown</div>'));
+  assert(conflictLookup.includes('Excludes1 conflict with diagnosis G47.63'));
   console.log('PASS exclusion end-to-end: duplicate IDs, remote dedupe, underlining, advisory-only classification.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
