@@ -219,12 +219,13 @@ const parentTable=renderer.renderExclusionResultsTable([
 assert(parentTable.innerHTML.includes('<tr class="table-success">'));
 assert(!parentTable.innerHTML.includes('nonreportable'));
 const conflictTable=renderer.renderExclusionResultsTable([
-  {claimId:'REVIEW',status:'Unknown',diagnosis1:'F45.8',diagnosis2:'G47.63',
+  {claimId:'REVIEW',status:'Invalid',diagnosis1:'F45.8',diagnosis2:'G47.63',
     ruleType:'Excludes1',remarks:'Excludes1 pair requires coding review'}
 ]);
-assert(conflictTable.innerHTML.includes('<tr class="table-warning">'));
+assert(conflictTable.innerHTML.includes('<tr class="table-danger">'));
 const conflictID=[...conflictTable.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)][0][1];
 renderer.openLookupModal(conflictID);
+assert(modalBody.innerHTML.includes('>Invalid</div>'));
 assert(modalBody.innerHTML.includes('Excludes1 conflict with diagnosis G47.63'),
   'Conflict modal must name both diagnoses, not display all inherited exclusions');
 assert(!modalBody.innerHTML.includes('<table'),
