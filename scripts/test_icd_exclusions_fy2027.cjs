@@ -200,8 +200,8 @@ assert(modal,'Lookup modal should be created');
 const modalBody=modal.querySelector('#icd-exclusion-lookup-body');
 assert(modalBody.innerHTML.includes('>Valid</div>'),
   'Modal must lead with plain-language Valid verdict');
-assert(modalBody.innerHTML.includes('reportable code list'),
-  'Valid modal must explain why this code is accepted');
+assert(modalBody.innerHTML.includes('reportable by the local checker'),
+  'Valid modal must explain that reportability is based on the local check');
 assert(!modalBody.innerHTML.includes('iframe'),'Local result uses a table/HTML, not external iframe');
 renderer.openLookupModal(ids[1]);
 assert(modalBody.innerHTML.includes('>Unknown</div>'),
