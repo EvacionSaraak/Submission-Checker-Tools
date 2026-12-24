@@ -76,6 +76,127 @@
     return engine ? engine.normalize(value) : String(value || '').toUpperCase().replace(/\./g,'').trim();
   }
 
+  // Per-render lookup metadata is intentionally never placed in HTML
+  // attributes (claim details stay in memory). Check All clone buttons retain
+  // their IDs and are rebound by the unified controller.
+  const lookupDetails=new Map();
+  let nextLookupId=0, activeLocalRules=null;
+  const remoteDetails=new Map();
+
+  function icdLabel(code) {
+    const c=normalizedCode(code);
+    return c.length>3?c.slice(0,3)+'.'+c.slice(3):c;
+  }
+
+  function externalUrl(code) {
+    return window.IcdExclusionLocal.SMART_URL+
+      '#!tabular/2025/'+encodeURIComponent(icdLabel(code));
+  }
+
+  function lookupButton(row) {
+    const code=normalizedCode(row.diagnosis1);
+    if(!/^[A-Z][A-Z0-9]{2,7}$/.test(code))return sanitizeForHTML(row.source||'-');
+    const id=String(++nextLookupId);
+    lookupDetails.set(id,{code,source:row.externalCode?'external':'local',row});
+    return '<button type="button" class="btn btn-sm btn-outline-info" data-icd-lookup-id="'+id+
+      '" title="View local ICD evidence or external lookup inside a modal">View lookup</button>';
+  }
+
+  // A native dialog avoids dependency on cloned Bootstrap modal elements.
+  // Only controlled text and trusted fixed-origin URLs are interpolated.
+  function ensureLookupModal() {
+    let modal=document.getElementById('icd-exclusion-lookup-modal');
+    if(modal)return modal;
+    modal=document.createElement('dialog');
+    modal.id='icd-exclusion-lookup-modal';
+    modal.setAttribute('aria-label','ICD exclusion lookup details');
+    modal.style.cssText='width:min(1000px,95vw);max-height:90vh;padding:0;'+
+      'border:1px solid #777;border-radius:10px;background:#25282b;color:#f5f5f5;';
+    modal.innerHTML='<div style="padding:16px 20px;position:sticky;top:0;'+
+      'background:#25282b;border-bottom:1px solid #555;display:flex;'+
+      'justify-content:space-between;align-items:center;gap:12px">'+
+      '<strong id="icd-exclusion-lookup-title">ICD lookup</strong>'+
+      '<button type="button" id="icd-exclusion-modal-close" class="btn btn-sm btn-outline-light">Close</button>'+
+      '</div><div id="icd-exclusion-lookup-body" style="padding:18px;overflow:auto;max-height:75vh"></div>';
+    document.body.appendChild(modal);
+    modal.querySelector('#icd-exclusion-modal-close').addEventListener('click',()=>modal.close());
+    modal.addEventListener('click',event=>{
+      if(event.target===modal)modal.close();
+    });
+    return modal;
+  }
+
+  function localLookupHTML(code,context) {
+    const rules=activeLocalRules;
+    const notes=rules&&window.IcdExclusionLocal.notesFor
+      ? window.IcdExclusionLocal.notesFor(code,rules):[];
+    const known=Boolean(rules?.reportableCodes?.has(code));
+    const companion=normalizedCode(context?.diagnosis2);
+    const matches=window.IcdExclusionLocal;
+    const rows=notes.map(note=>{
+      const hits=(note.targets||[]).some(match=>companion && match(companion));
+      return '<tr><td>'+sanitizeForHTML(note.type)+'</td><td>'+
+        sanitizeForHTML(note.source)+'</td><td>'+
+        sanitizeForHTML(note.noteText)+'</td><td>'+
+        (companion?(hits?'Matches '+sanitizeForHTML(icdLabel(companion)):'No direct match'):'—')+
+        '</td></tr>';
+    }).join('');
+    return '<p><strong>FY2027 reportable ICD:</strong> '+(known?'Yes':'Not found')+
+      '</p><p><strong>Reference:</strong> Local ICD-10-CM FY2027 (October 2026 onward)'+
+      '</p><p>Excludes1 is a coding-review flag; Excludes2 is informational. '+
+      'An absence of matched notes does not establish clinical appropriateness.</p>'+
+      (notes.length?'<div style="overflow-x:auto"><table class="table table-sm table-bordered table-dark">'+
+        '<thead><tr><th>Type</th><th>Inherited from</th><th>Note</th>'+
+        '<th>Against shown diagnosis</th></tr></thead><tbody>'+rows+'</tbody></table></div>':
+        '<p>No exclusion notes were indexed for this code in the local reference.</p>');
+  }
+
+  function remoteLookupHTML(code) {
+    const url=externalUrl(code),safeUrl=sanitizeForHTML(url);
+    const result=remoteDetails.get(code);
+    const summary=result
+      ? '<p><strong>Automatic 2025 response:</strong> received. '+
+        sanitizeForHTML(result.title||'')+'. '+result.notes.length+
+        ' parsed linked exclusion note(s).</p>'+
+        (result.notes.length?'<div style="overflow-x:auto"><table class="table table-sm table-bordered table-dark">'+
+          '<thead><tr><th>Rule</th><th>Referenced code</th><th>Details</th></tr></thead><tbody>'+
+          result.notes.map(n=>'<tr><td>'+sanitizeForHTML(n.ruleType)+'</td><td>'+
+            sanitizeForHTML(n.target)+'</td><td>'+sanitizeForHTML(n.noteText)+'</td></tr>').join('')+
+          '</tbody></table></div>':'')
+      : '<p>Automatic retrieval has not returned a usable response. '+
+        'The embedded 2025 page may also be blocked by the site’s iframe policy.</p>';
+    return '<p>Smart ICD-10 is a <strong>2025 external reference</strong>. '+
+      'It cannot establish FY2027 or UAE coding validity.</p>'+summary+
+      '<iframe title="Smart ICD-10 2025 tabular lookup" loading="lazy" '+
+      'referrerpolicy="no-referrer" src="'+safeUrl+'" '+
+      'style="width:100%;height:430px;border:1px solid #777;background:white"></iframe>'+
+      '<p style="margin-top:12px">If the embedded website is blocked, '+
+      '<a href="'+safeUrl+'" target="_blank" rel="noopener noreferrer">'+
+      'open this ICD lookup directly</a>.</p>';
+  }
+
+  function openLookupModal(id) {
+    const lookup=lookupDetails.get(String(id));
+    if(!lookup)return;
+    const {code,source,row}=lookup;
+    const modal=ensureLookupModal();
+    modal.querySelector('#icd-exclusion-lookup-title').textContent=
+      'ICD '+icdLabel(code)+' — '+(source==='external'?'Smart ICD-10 lookup':'Local FY2027 lookup');
+    modal.querySelector('#icd-exclusion-lookup-body').innerHTML=
+      source==='external'?remoteLookupHTML(code):localLookupHTML(code,row);
+    if(source==='external') {
+      externalOpened.add(code);
+      document.querySelectorAll('[data-icd-code]').forEach(cell=>{
+        if(cell.getAttribute('data-icd-code')===code) {
+          cell.style.textDecoration='underline';
+          cell.style.textUnderlineOffset='2px';
+        }
+      });
+    }
+    if(typeof modal.showModal==='function')modal.showModal();
+    else modal.setAttribute('open','');
+  }
+
   const boundTables=new WeakSet();
   function renderExclusionResultsTable(rows, summary = {}) {
     const table = document.createElement('table');
@@ -95,11 +216,7 @@
       const rowClass=row.ruleType==='Excludes1'?'table-warning' :
         row.status==='Unverified'?'table-warning' :
         row.ruleType==='Excludes2'?'table-info':'';
-      const lookupButton=row.externalCode
-        ? '<button type="button" class="btn btn-sm btn-outline-primary" data-smart-lookup="' +
-            sanitizeForHTML(normalizedCode(row.externalCode)) +
-            '" title="Open 2025 Smart ICD-10 tabular entry directly. Results are not imported automatically.">Open Smart ICD-10</button>'
-        : sanitizeForHTML(row.source || 'Local FY2027');
+      const detailsButton=lookupButton(row);
       return '<tr class="' + rowClass + '">'+
         '<td class="claim-id-cell">' + sanitizeForHTML(row.claimId) + '</td>'+
         '<td>' + sanitizeForHTML(row.status) + '</td>'+
@@ -107,7 +224,7 @@
         '<td>' + codeCell(row.diagnosis2) + '</td>'+
         '<td>' + sanitizeForHTML(row.ruleType) + '</td>'+
         '<td>' + sanitizeForHTML(row.remarks) + '</td>'+
-        '<td>' + lookupButton + '</td>'+
+        '<td>' + detailsButton + '</td>'+
         '</tr>';
     };
     const body=rows.length?rows.map(renderRow).join(''):
@@ -132,32 +249,9 @@
     boundTables.add(table);
     table.addEventListener('click',event=>{
       const button=event.target && event.target.closest
-        ? event.target.closest('button[data-smart-lookup]') : null;
-      if(!button)return;
-      const code=button.getAttribute('data-smart-lookup');
-      if(!code || !/^[A-Z][A-Z0-9]{2,7}$/.test(code))return;
-      // Only a user gesture can open the site. No unverified GET query format
-      // is invented; the site accepts manual text input.
-      // Smart ICD-10's published client script routes direct tabular lookups
-      // through #!tabular/2025/CODE, then calls tabular.php itself. URL
-      // fragments are client-side; our app sends no claim/patient details.
-      const formatted=code.length>3?code.slice(0,3)+'.'+code.slice(3):code;
-      const smartUrl=window.IcdExclusionLocal.SMART_URL +
-        '#!tabular/2025/' + encodeURIComponent(formatted);
-      window.open(smartUrl,'_blank','noopener,noreferrer');
-      externalOpened.add(code);
-      table.querySelectorAll('[data-icd-code]').forEach(cell=>{
-        if(cell.getAttribute('data-icd-code')===code){
-          cell.style.textDecoration='underline';
-          cell.style.textUnderlineOffset='2px';
-        }
-      });
-      button.textContent='Opened direct lookup';
-      button.title='Direct 2025 tabular entry opened. Confirm exclusions manually; remote results are not imported.';
-      if(navigator?.clipboard?.writeText) {
-        navigator.clipboard.writeText(code).catch(()=>{});
-      }
-    });
+        ? event.target.closest('button[data-icd-lookup-id]'):null;
+      if(button)openLookupModal(button.getAttribute('data-icd-lookup-id'));
+    });;
   }
 
   function runExclusionCheck() {
@@ -171,6 +265,7 @@
       return Promise.resolve(null);
     }
     externalOpened.clear();
+    remoteDetails.clear();
 
     return new Promise(resolve=>{
       const reader=new FileReader();
@@ -187,7 +282,7 @@
             return resolve(null);
           }
           let rules;
-          try { rules=await engine.load(); }
+          try { rules=await engine.load(); activeLocalRules=rules; }
           catch(error) {
             if(status) status.textContent='Exclusion Checker Error: Cannot load FY2027 local data. '+error.message;
             return resolve(null); // Do not report "Valid" if local database is missing.
@@ -286,6 +381,7 @@
                   continue;
                 }
                 remoteChecked++;
+                remoteDetails.set(code,result);
                 const targetRows=rows.filter(r=>normalizedCode(r.externalCode)===code);
                 for(const targetRow of targetRows) {
                   // Match by original claim position. Duplicate IDs or
@@ -358,6 +454,7 @@
   }
   if(typeof module!=='undefined'&&module.exports)module.exports={
     getDirectChildrenByLocalName,getDirectChildText,extractClaimDiagnoses,
-    sanitizeForHTML,renderExclusionResultsTable,attachExclusionLookupButtons
+    sanitizeForHTML,renderExclusionResultsTable,attachExclusionLookupButtons,
+    localLookupHTML,remoteLookupHTML,openLookupModal
   };
 })();
