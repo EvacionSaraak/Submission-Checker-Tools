@@ -11,6 +11,29 @@ const data=local.compileRecords(ex1,ex2);
 const index=fs.readFileSync(path.join(root,'data/icd10cm_fy2027_reportable_codes.txt'),'utf8');
 data.reportableCodes=new Set(index.split(/\r?\n/).filter(row=>row&&!row.startsWith('#')));
 assert.equal(data.reportableCodes.size,74879);
+
+const manualParents={
+  'M54.5':['M54.50','M54.51','M54.59'],
+  'M51.36':['M51.360','M51.361','M51.362','M51.369'],
+  'B37.3':['B37.31','B37.32'],
+  'M72.2':['M72.20','M72.21','M72.22'],
+  'E88.81':['E88.810','E88.811','E88.818','E88.819'],
+  'R10.2':['R10.20','R10.21','R10.22','R10.23','R10.24']
+};
+for(const [parent,children] of Object.entries(manualParents)){
+  const normalized=local.normalize(parent);
+  assert(!data.reportableCodes.has(normalized),
+    parent+' must never be added as a reportable FY2027 ICD');
+  const status=local.getCodeStatus(parent,data);
+  assert.equal(status.status,'nonreportable',parent+' should be recognized locally');
+  assert.deepEqual(status.children,children);
+  assert(status.note.length>10,'Provide meaningful coding review guidance');
+  assert.equal(local.getCodeStatus(normalized,data),status,
+    'Repeated lookups must use the same cached result');
+}
+assert.equal(local.getCodeStatus('M54.50',data).status,'reportable');
+assert.equal(local.getCodeStatus('ZZZ.999',data).status,'unknown');
+
 assert(data.reportableCodes.has('F458'));
 assert(data.reportableCodes.has('Z0000'));
 assert.equal(local.compareDiagnoses([{type:'Principal',code:'Z00.00'}],data).noLocalNotes.length,0,
