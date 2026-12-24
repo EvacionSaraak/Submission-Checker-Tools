@@ -218,6 +218,8 @@
       noLocalNotes:unique.filter(d=>!data.reportableCodes?.has(d.code) &&
         notes.get(d.code).length===0).map(d=>d.display),
       incompleteReferences:unique.filter(d=>notes.get(d.code).some(n=>n.hasUnparsed)).map(d=>d.display),
+      requiresContextReview:unique.filter(d=>notes.get(d.code).some(n=>
+        n.nonCoded || n.hasUnparsed)).map(d=>d.display),
       release:RELEASE};
   }
 
