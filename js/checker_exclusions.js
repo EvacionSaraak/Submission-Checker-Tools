@@ -146,7 +146,7 @@
     }
     const rows=entries.map(({owner,note,matches})=>{
       const assessment=note.nonCoded?
-        'Contextual note — no coded target':
+        'Clinical context needed — no machine-readable target':
         note.hasUnparsed?'Needs manual coding review':
         related?(matches?'Matches this pair':'No match for this pair'):
           'No second diagnosis selected';
@@ -154,7 +154,8 @@
         sanitizeForHTML(note.type)+'</td><td>'+
         sanitizeForHTML(note.source)+'</td><td>'+
         sanitizeForHTML(note.noteText)+'</td><td>'+
-        sanitizeForHTML((note.referenceTokens||[]).join('; ')||'—')+'</td><td>'+
+        sanitizeForHTML((note.referenceTokens||[]).join('; ')||'—')+
+        (note.recoveredFromNote?' (recovered from note text)':'')+'</td><td>'+
         sanitizeForHTML(assessment)+'</td></tr>';
     }).join('');
     const evidence=Array.isArray(context?.evidence)?context.evidence:[];
@@ -343,6 +344,7 @@
             // are NOT automatically verified by that membership check.
             const unique=new Map(diagnoses.map(d=>[normalizedCode(d.code),d]));
             const incomplete=new Set(local.incompleteReferences.map(normalizedCode));
+            const contextual=new Set((local.requiresContextReview||[]).map(normalizedCode));
             for(const [code,diagnosis] of unique) {
               const known=Boolean(rules.reportableCodes?.has(code));
               const unresolved=!known;
@@ -354,8 +356,8 @@
                     diagnosis1:diagnosis.code,diagnosis2:'-',
                     ruleType:'ICD code',source:'Local FY2027',
                     remarks:'Valid reportable FY2027 ICD-10-CM code. '+
-                      (incomplete.has(code)?
-                        'Some exclusion notes contain non-coded explanatory text; a complete clinical exclusion clearance cannot be guaranteed.':
+                      (contextual.has(code)||incomplete.has(code)?
+                        'No coded pair conflict detected, but contextual exclusion notes require clinical coding review.':
                         'No exclusion conflict detected against other diagnoses in this claim.')
                   });
                 }
