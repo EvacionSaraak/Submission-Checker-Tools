@@ -97,7 +97,7 @@
     const code=normalizedCode(row.diagnosis1);
     if(!/^[A-Z][A-Z0-9]{2,7}$/.test(code))return sanitizeForHTML(row.source||'-');
     const id=String(++nextLookupId);
-    lookupDetails.set(id,{code,source:row.externalCode?'external':'local',row});
+    lookupDetails.set(id,{code,source:(row.externalCode || row.source==='Smart ICD-10 2025 (advisory)')?'external':'local',row});
     return '<button type="button" class="btn btn-sm btn-outline-info" data-icd-lookup-id="'+id+
       '" title="View local ICD evidence or external lookup inside a modal">View lookup</button>';
   }
