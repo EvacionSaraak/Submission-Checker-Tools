@@ -87,6 +87,10 @@ const table=renderer.renderExclusionResultsTable([
 ]);
 assert(table.innerHTML.includes('data-icd-lookup-id="'));
 assert.equal((table.innerHTML.match(/>View lookup</g)||[]).length,2);
+assert(table.innerHTML.includes('<tr class="table-success">'),
+  'Locally valid ICD rows must use the existing success/Valid styling');
+assert(table.innerHTML.includes('<tr class="table-warning">'),
+  'Unverified ICD rows must retain warning/Unknown styling');
 const ids=[...table.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)].map(x=>x[1]);
 assert.equal(ids.length,2);
 renderer.openLookupModal(ids[0]);
