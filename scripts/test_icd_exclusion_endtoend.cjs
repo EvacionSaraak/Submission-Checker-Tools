@@ -130,9 +130,9 @@ const checker=require('../js/checker_exclusions.js');
   });
   assert(validLookup.includes('>Valid</div>'));
   const conflictLookup=checker.localLookupHTML('F458',{
-    status:'Unknown',ruleType:'Excludes1',diagnosis2:'G4763'
+    status:'Invalid',ruleType:'Excludes1',diagnosis2:'G4763'
   });
-  assert(conflictLookup.includes('>Unknown</div>'));
+  assert(conflictLookup.includes('>Invalid</div>'));
   assert(conflictLookup.includes('Excludes1 conflict with diagnosis G47.63'));
   console.log('PASS exclusion end-to-end: duplicate IDs, remote dedupe, underlining, advisory-only classification.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
