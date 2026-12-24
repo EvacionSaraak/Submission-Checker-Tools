@@ -36,19 +36,21 @@
     if (!validCode(key))return {status:'unknown',code:key,children:[]};
     if(data?.reportableCodes?.has(key))
       return {status:'reportable',code:key,children:[]};
+    const cache=data?.codeStatusCache || (data && (data.codeStatusCache=new Map()));
+    if(cache?.has(key))return cache.get(key);
     // A valid FY2027 child in the authoritative list establishes that this
     // prefix is a recognized nonreportable header, not a missing ICD.
     const children=data?.reportableCodes
       ? [...data.reportableCodes].filter(value=>value.startsWith(key) && value.length>key.length)
         .sort().map(value=>value.length>3?value.slice(0,3)+'.'+value.slice(3):value)
       : [];
-    if(children.length) {
-      const info=REVIEWED_NONREPORTABLE[key]||{};
-      return {status:'nonreportable',code:key,title:info.title||'ICD-10-CM parent category',
-        note:info.note||'A more specific reportable diagnosis code is required.',
-        children};
-    }
-    return {status:'unknown',code:key,children:[]};
+    const info=REVIEWED_NONREPORTABLE[key]||{};
+    const result=children.length
+      ? {status:'nonreportable',code:key,title:info.title||'ICD-10-CM parent category',
+        note:info.note||'A more specific reportable diagnosis code is required.',children}
+      : {status:'unknown',code:key,children:[]};
+    cache?.set(key,result);
+    return result;
   }
 
   const CHAPTER_RANGES = Object.freeze({
