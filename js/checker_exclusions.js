@@ -280,7 +280,6 @@
         row.status==='Unverified'?'table-warning' :
         row.status==='Review' || row.status==='Unknown'?'table-warning' :
         row.status==='Valid'?'table-success' :
-        row.status==='Info'?'table-info' :
         row.status==='Externally checked (2025)'?'table-info' : '';
       const detailsButton=lookupButton(row);
       return '<tr class="' + rowClass + '">'+
@@ -299,7 +298,7 @@
       '<td>No matched exclusion pairs in the FY2027 local reference.</td>'+
       '<td>Local FY2027</td></tr>';
     table.innerHTML = '<caption style="caption-side:top">ICD-10-CM FY2027 local reference. '+
-      'Valid means reportable ICD code confirmed, not clinical appropriateness. Excludes1 is a coding review; Excludes2 does not prevent reporting both conditions. '+
+      'Valid means reportable ICD code confirmed, not clinical appropriateness. Excludes1 requires coding review; Excludes2 is available only in lookup details. '+
       'Underlined code = Smart ICD-10 lookup attempted or opened; read the status for verification. '+
       'Only diagnosis codes are sent; claim data is never sent.</caption>'+
       '<thead><tr><th>Claim ID</th><th>Status</th><th>Diagnosis 1</th>'+
@@ -367,20 +366,20 @@
             const local=engine.compareDiagnoses(diagnoses,rules);
             const findingCodes=new Set();
             local.findings.forEach(finding=>{
+              // Excludes2 is informational and permits simultaneous reporting.
+              // Preserve those notes in the modal but do not create Info rows.
+              if(finding.ruleType!=='Excludes1'){ex2++;return;}
               findingCodes.add(normalizedCode(finding.diagnosis1));
               findingCodes.add(normalizedCode(finding.diagnosis2));
-              if(finding.ruleType==='Excludes1'){ex1++;reviewClaims.add(claimId);}
-              else ex2++;
+              ex1++;
+              reviewClaims.add(claimId);
               rows.push({
-                claimId,status:finding.ruleType==='Excludes1'?'Unknown':'Valid',
-                evidence:finding.evidence,
+                claimId,status:'Unknown',evidence:finding.evidence,
                 diagnosis1:finding.diagnosis1,diagnosis2:finding.diagnosis2,
-                ruleType:finding.ruleType,source:'Local FY2027',
+                ruleType:'Excludes1',source:'Local FY2027',
                 remarks:'Inherited from '+finding.inheritedFrom+': '+
                   finding.remarks+
-                  (finding.ruleType==='Excludes1'?
-                    ' Coding review required; unrelated-condition exception may apply.':
-                    ' Excludes2 permits both when clinically appropriate.')
+                  ' Coding review required; unrelated-condition exception may apply.'
               });
             });
             // "Valid" confirms inclusion in the FY2027 reportable ICD code
@@ -483,13 +482,14 @@
                     }
                   }
                   for(const item of matching) {
+                    if(item.note.ruleType!=='Excludes1')continue;
                     remoteMatches++;
                     rows.push({
                       claimId:targetRow.claimId,status:'Unknown',
-                      diagnosis1:code,diagnosis2:item.other,ruleType:item.note.ruleType,
+                      diagnosis1:code,diagnosis2:item.other,ruleType:'Excludes1',
                       source:'Smart ICD-10 2025 (advisory)',
-                      remarks:item.note.noteText+
-                        ' (2025 external reference; confirm against FY2027 before acting.)'
+                      remarks:'Potential exclusion: '+item.note.noteText+
+                        ' (2025 external reference; verify with FY2027 before acting.)'
                     });
                   }
                   targetRow.status='Unverified';
@@ -507,7 +507,6 @@
           if(status) status.textContent=
             'Claims checked: '+claims.length+
             ' | Excludes1 pairs for review: '+ex1+
-            ' | Excludes2 informational pairs: '+ex2+
             ' | Valid reportable ICD codes: '+knownCodes+
             ' | Recognized nonreportable ICD codes: '+recognizedParents+
             ' | Codes not recognized locally: '+unverified+
