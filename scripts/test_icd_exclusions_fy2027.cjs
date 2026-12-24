@@ -200,8 +200,8 @@ assert(modal,'Lookup modal should be created');
 const modalBody=modal.querySelector('#icd-exclusion-lookup-body');
 assert(modalBody.innerHTML.includes('>Valid</div>'),
   'Modal must lead with plain-language Valid verdict');
-assert(modalBody.innerHTML.includes('reportable by the local checker'),
-  'Valid modal must explain that reportability is based on the local check');
+assert(modalBody.innerHTML.includes('valid, reportable FY2027 ICD-10-CM code'),
+  'Valid modal must explain why the ICD is accepted');
 assert(!modalBody.innerHTML.includes('iframe'),'Local result uses a table/HTML, not external iframe');
 renderer.openLookupModal(ids[1]);
 assert(modalBody.innerHTML.includes('>Unknown</div>'),
@@ -229,9 +229,10 @@ const conflictTable=renderer.renderExclusionResultsTable([
 assert(conflictTable.innerHTML.includes('<tr class="table-warning">'));
 const conflictID=[...conflictTable.innerHTML.matchAll(/data-icd-lookup-id="(\d+)"/g)][0][1];
 renderer.openLookupModal(conflictID);
-assert(modalBody.innerHTML.includes('Excludes1') ||
-  modalBody.innerHTML.includes('validity has not been established'),
-  'Conflict modal must avoid automatically calling an Excludes1 pair invalid');
+assert(modalBody.innerHTML.includes('Diagnosis F45.8 conflicts with diagnosis G47.63'),
+  'Conflict modal must name both diagnoses, not display all inherited exclusions');
+assert(!modalBody.innerHTML.includes('<table'),
+  'Do not render verbose exclusion tables in the local lookup modal');
 
 renderer.attachExclusionLookupButtons(table);
 assert.equal(Object.keys(table.handlers).length,1,'Do not register duplicate table handlers');
