@@ -117,6 +117,15 @@ const checker=require('../js/checker_exclusions.js');
     'A 2025 external response must not convert a code into FY2027 Valid');
   assert(!html.includes('Externally checked (2025)'),
     'External-year response is not a FY2027 verdict');
+  const samplePair=checker.renderExclusionResultsTable([{
+    claimId:'PAIR',status:'Invalid',diagnosis1:'R73.02',diagnosis2:'E10.65',
+    ruleType:'Excludes1',source:'Local FY2027',
+    remarks:'Invalid diagnosis combination: R73.02 and E10.65 (Excludes1).'
+  }]);
+  assert(samplePair.innerHTML.includes('Invalid diagnosis combination: R73.02 and E10.65 (Excludes1).'),
+    'Exact concise remark must survive rendering');
+  assert(!samplePair.innerHTML.includes('Review whether the conditions are unrelated.'),
+    'Excludes1 copied remark must not include appended review commentary');
   assert(status.textContent.includes('Remote advisory matches: 1'));
   const parentLookup=checker.localLookupHTML('M545',{
     status:'Valid',ruleType:'ICD exclusion',diagnosis2:'-'
