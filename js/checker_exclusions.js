@@ -326,7 +326,7 @@
                 diagnosis1:finding.diagnosis1,diagnosis2:finding.diagnosis2,
                 ruleType:'Excludes1',source:'Local FY2027',
                 remarks:'Invalid diagnosis combination: '+finding.diagnosis1+' and '+finding.diagnosis2+
-                  ' (Excludes1). Review whether the conditions are unrelated.'
+                  ' (Excludes1).'
               });
             });
             // This is an EXCLUSION checker, not a code reportability validator.
