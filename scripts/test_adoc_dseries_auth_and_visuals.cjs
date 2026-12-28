@@ -103,6 +103,27 @@ const nonExempt=validate(mri,{},'EXAMPLE','MEMBER','3',{receiverID:'D001'});
 assert(nonExempt.remarks.some(r=>/uthoriz|approval/i.test(r)),
   'Same MRI outside ADOC D-series retains authorization checks');
 
+// Integration across validateClaims: a real -AD claim with D03 must pass
+// the D-Series flag to its 7xxxx activity, with no approval XLSX rows needed.
+const documentOf = c => node('Root','',[c]);
+const validateClaims=context.window._authTestApi?.validateClaims;
+assert.equal(typeof validateClaims,'function');
+const adocRows=validateClaims(documentOf(claim({})),[], 'D001',
+  {claimTypeMode:'MEDICAL'});
+const adocMriRow=adocRows.find(row=>row.code==='70551');
+assert(adocMriRow,'ADOC MRI row should be present');
+assert.equal(adocMriRow.adocDSeriesDiagnosticExempt,true);
+assert.deepEqual([...adocMriRow.remarks],[],
+  'No authorization requirement must be raised for the D-Series MRI');
+const enhancedRows=validateClaims(documentOf(claim({})),[], 'A001',
+  {claimTypeMode:'MEDICAL'});
+assert(!enhancedRows.find(row=>row.code==='70551').adocDSeriesDiagnosticExempt,
+  'Enhanced must not inherit Thiqa/Basic D-Series exemption');
+const pre2027Rows=validateClaims(documentOf(claim({date:'31/12/2026 08:00'})),[], 'D001',
+  {claimTypeMode:'MEDICAL'});
+assert(!pre2027Rows.find(row=>row.code==='70551').adocDSeriesDiagnosticExempt,
+  'Pre-2027 diagnostics retain fee-for-service approval rules');
+
 // A missing 76815 eligibility remains a separate review despite no preauth.
 const obstetric=validate(activity('76815','3','75'),{},'EXAMPLE-AD','MEMBER','3',{
   receiverID:'D001',adocDSeriesDiagnosticExempt:true,
