@@ -109,6 +109,23 @@ const dOtherClinician=claim('LAB3-AD',[activity('1','11','D05',0,'GD2',['OLD-AD'
 assert(!error(validation([dSame1,dOtherClinician]),dOtherClinician,'ADOC_D_CONSOLIDATE'),
   'Same D-class diagnostics ordered by different clinicians must remain separate');
 
+const enhanced=claim('ENHANCED-AD',[
+  activity('1','11','C55',125),
+  activity('2','3','92133',75,'GD1',['ENHANCED-AD','1'])
+]);
+const enhancedFindings=pre.validateSubmission(el('Claim.Submission','',[enhanced]),{
+  claimTypeMode:'MEDICAL',receiverID:'A001'
+});
+assert(!error(enhancedFindings,enhanced,'ADOC_SUPPORT_NET'),
+  'Enhanced shadow-reporting CPTs must retain FFS prices');
+const enhancedUnlinked=claim('ENHANCED-UNLINKED-AD',[
+  activity('1','11','C55',125),activity('2','3','99499',75)
+]);
+assert(!uncertain(pre.validateSubmission(el('Claim.Submission','',[enhancedUnlinked]),{
+  claimTypeMode:'MEDICAL',receiverID:'A001'
+}),enhancedUnlinked,'ADOC_CPT_LINK_REVIEW'),
+  'Enhanced FFS CPTs must not be misclassified as unpriced ADOC bundled lines');
+
 const before=claim('DEC2026-AD',[activity('1','11','D05',30)],'MEMBER','31/12/2026 10:00');
 assert.equal(notes(validation([before]),before).length,0);
 const nonAD=claim('NORMAL',[activity('1','11','D05',30)]);
