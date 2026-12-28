@@ -1810,6 +1810,30 @@ async function handleRun(options = {}) {
       console.log(`[PRICING] ReceiverID "${pricingReceiverID}" is non-Thiqa/non-Daman — configured pricing rules will determine applicability.`);
     }
     const extracted = extractPricingRecords(xmlDoc);
+    // Preserve ADOC event pricing semantics instead of incorrectly applying
+    // legacy fee-for-service CPT/mandatory-tariff rules to ADOC-classified
+    // claims. Pricing that depends on an absent contract/adjuster remains
+    // Unknown, not Invalid or a fabricated Valid result.
+    const adocPricingClaimIDs=new Set();
+    const adocPricingActivities=new Set();
+    if (window.AdocValidationShared?.getScopeDecision) {
+      for(const claim of Array.from(xmlDoc.getElementsByTagName('Claim'))) {
+        const scope=window.AdocValidationShared.getScopeDecision(claim,{
+          claimTypeMode:selectedMode
+        });
+        if(!scope.active || !scope.applicable || !scope.encounterTypeInScope)continue;
+        const claimID=textValue(claim,'ID');
+        const acts=Array.from(claim.getElementsByTagName('Activity'));
+        if(!acts.some(a=>textValue(a,'Type')==='11'))continue;
+        adocPricingClaimIDs.add(claimID);
+        for(const act of acts){
+          const type=textValue(act,'Type');
+          if(type==='11' || type==='3')
+            adocPricingActivities.add(claimID+'|'+textValue(act,'ID'));
+        }
+      }
+    }
+
     const jsonMatcher = buildJsonPricingMatcher(dentalPricingRaw);
     // Preserve all existing Mandatory Tariff entries; supplements only fill
     // absent code/type combinations, never replace authoritative base prices.
@@ -1885,6 +1909,46 @@ async function handleRun(options = {}) {
     }
     showProgress(50, 'Comparing records');
     const output = extracted.map(rec => {
+      const adocKey=String(rec.ClaimID||'')+'|'+String(rec.ActivityID||'');
+      if(adocPricingActivities.has(adocKey) &&
+          (String(rec.ActivityType)==='11'||String(rec.ActivityType)==='3')) {
+        const code=String(rec.CPT||'').trim().toUpperCase();
+        const type=String(rec.ActivityType);
+        const netRaw=String(rec.Net??'').trim();
+        const net=netRaw!==''&&Number.isFinite(Number(netRaw))?Number(netRaw):null;
+        const diagnostic=type==='11'&&/^D0[1-7]$/.test(code);
+        const isZero=net!==null&&Math.abs(net)<=0.005;
+        let status='Unknown',remark='';
+        if(diagnostic) {
+          status=isZero?'Valid':'Invalid';
+          remark=isZero?'':'ADOC '+code+' must have Net 0.';
+        } else if(type==='11') {
+          remark='ADOC '+code+
+            ' pricing cannot be verified without the contracted series multiplier and applicable adjusters.';
+        } else {
+          // All type-3 services in an in-scope ADOC event need event-level
+          // linkage. The Schema Checker determines if they are bundled and
+          // checks their zero Net when linked to an available ADOC parent.
+          // Do not apply legacy FFS tariff prices when that is unclear.
+          status='Unknown';
+          remark='CPT '+code+' on an ADOC claim requires event-level pricing/linkage review.';
+        }
+        return {
+          ClaimID:rec.ClaimID,ActivityID:rec.ActivityID,
+          ActivityType:type,CPT:code,ClaimedNet:rec.Net,
+          ClaimedQty:rec.Quantity,ReferenceNetPrice:'',
+          AppliedFactor:'',FactoredReference:'',
+          PricingContext:'ADOC v2.0 event pricing (FFS tariff not applied)',
+          PricingRow:null,XmlRow:rec,
+          isValid:status==='Valid',status,Remarks:remark,
+          ComputedRef:null,xmlNetNum:net,
+          PatientShare:rec.PatientShare||'0',
+          ClaimGross:rec.ClaimGross||'',ClaimNet:rec.ClaimNet||'',
+          ReceiverID:pricingReceiverID,
+          ClaimPayerID:rec.PayerID||'',PayerID:pricingReceiverID,
+          _adocPricingRow:true
+        };
+      }
       // Facility-specific mandatory price overrides must run BEFORE the
       // claim-Net-zero bypass and tariff/payer matching.
       const trueLifeZeroPriceRow = buildTrueLifeZeroPriceVenipunctureRow(rec, pricingReceiverID);
@@ -2400,6 +2464,7 @@ async function handleRun(options = {}) {
       };
     });
     output.forEach(row => {
+      if(row._adocPricingRow)return;
       const xmlRow = row.XmlRow || {};
       const clinicianLicense = String(
         row._clinicianLicense ||
@@ -2460,6 +2525,9 @@ async function handleRun(options = {}) {
     // Claim-level Patient Share validation
     const claimGroups = new Map();
     output.forEach(r => {
+      // Legacy claim-level Patient Share rules cannot calculate ADOC copays.
+      // Leave this to the dedicated ADOC patient-share validator.
+      if(adocPricingClaimIDs.has(r.ClaimID))return;
       if (!claimGroups.has(r.ClaimID)) claimGroups.set(r.ClaimID, []);
       claimGroups.get(r.ClaimID).push(r);
     });
