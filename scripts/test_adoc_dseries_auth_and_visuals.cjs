@@ -153,9 +153,16 @@ assert.equal(rows[4].value.style.textDecoration,'underline');
 assert.equal(rows[1].value.style.textDecoration,undefined);
 assert.equal(rows[2].value.style.textDecoration,undefined);
 assert.equal(rows[3].value.style.textDecoration,undefined);
-const clone={...table};
+assert.equal(visuals.underlineClaimIds(table),0,
+  'A repeated scan must not restyle the same table unnecessarily');
+const clonedRows=rows.map(original=>row(original.value.textContent));
+const clone={...table,querySelectorAll(selector) {
+  if(selector==='thead th')return [cell('Claim ID'),cell('Status')];
+  if(selector==='tbody tr')return clonedRows;
+  return [];
+}};
 assert.equal(visuals.underlineClaimIds(clone),2,
-  'Cloned/check-all tables must support underlining after insertion');
+  'Cloned/check-all tables must underline their own new Claim ID cells');
 assert.equal(visuals.isAdocClaimID(' TEST-AD '),true);
 assert.equal(visuals.isAdocClaimID('TEST-AD-1'),false);
 
