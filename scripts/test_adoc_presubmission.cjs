@@ -100,6 +100,15 @@ const differentClinician=claim('OTHER-AD',[activity('1','11','C41',180,'GD2')]);
 assert(!error(validation([first,differentClinician]),differentClinician,'ADOC_MULTIPLE_PRICED_SERIES'),
   'Different clinicians are not automatically the same counted event');
 
+const dSame1=claim('LAB1-AD',[activity('1','11','D05',0,'GD1',['OLD-AD','PARENT'],1)]);
+const dSame2=claim('LAB2-AD',[activity('1','11','D05',0,'GD1',['OLD-AD','PARENT'],2)]);
+r=validation([dSame1,dSame2]);
+assert(error(r,dSame1,'ADOC_D_CONSOLIDATE'));
+assert(error(r,dSame2,'ADOC_D_CONSOLIDATE'));
+const dOtherClinician=claim('LAB3-AD',[activity('1','11','D05',0,'GD2',['OLD-AD','PARENT'],1)]);
+assert(!error(validation([dSame1,dOtherClinician]),dOtherClinician,'ADOC_D_CONSOLIDATE'),
+  'Same D-class diagnostics ordered by different clinicians must remain separate');
+
 const before=claim('DEC2026-AD',[activity('1','11','D05',30)],'MEMBER','31/12/2026 10:00');
 assert.equal(notes(validation([before]),before).length,0);
 const nonAD=claim('NORMAL',[activity('1','11','D05',30)]);
