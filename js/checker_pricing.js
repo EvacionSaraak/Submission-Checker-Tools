@@ -1816,6 +1816,9 @@ async function handleRun(options = {}) {
     // Unknown, not Invalid or a fabricated Valid result.
     const adocPricingClaimIDs=new Set();
     const adocPricingActivities=new Set();
+    const adocLinkedCptActivities=new Set();
+    const adocClassLines=new Map();
+    const adocPricingClaimNodes=[];
     if (window.AdocValidationShared?.getScopeDecision) {
       for(const claim of Array.from(xmlDoc.getElementsByTagName('Claim'))) {
         const scope=window.AdocValidationShared.getScopeDecision(claim,{
@@ -1826,14 +1829,26 @@ async function handleRun(options = {}) {
         const acts=Array.from(claim.getElementsByTagName('Activity'));
         if(!acts.some(a=>textValue(a,'Type')==='11'))continue;
         adocPricingClaimIDs.add(claimID);
+        adocPricingClaimNodes.push(claim);
         for(const act of acts){
           const type=textValue(act,'Type');
-          if(type==='11' || type==='3')
-            adocPricingActivities.add(claimID+'|'+textValue(act,'ID'));
+          const key=claimID+'|'+textValue(act,'ID');
+          if(type==='11' || type==='3')adocPricingActivities.add(key);
+          if(type==='11')adocClassLines.set(key,act);
         }
       }
     }
 
+    for(const claim of adocPricingClaimNodes){
+      const claimID=textValue(claim,'ID');
+      for(const act of Array.from(claim.getElementsByTagName('Activity'))){
+        if(textValue(act,'Type')!=='3')continue;
+        const link=window.AdocPreSubmission?.adocLink?.(act);
+        if(link?.claimID && link?.activityID &&
+           adocClassLines.has(link.claimID+'|'+link.activityID))
+          adocLinkedCptActivities.add(claimID+'|'+textValue(act,'ID'));
+      }
+    }
     const jsonMatcher = buildJsonPricingMatcher(dentalPricingRaw);
     // Preserve all existing Mandatory Tariff entries; supplements only fill
     // absent code/type combinations, never replace authoritative base prices.
@@ -1925,11 +1940,12 @@ async function handleRun(options = {}) {
         } else if(type==='11') {
           remark='ADOC '+code+
             ' pricing cannot be verified without the contracted series multiplier and applicable adjusters.';
+        } else if(adocLinkedCptActivities.has(adocKey)) {
+          status=isZero?'Valid':'Invalid';
+          remark=isZero?'':'Supporting CPT '+code+' linked to an ADOC class must have Net 0.';
         } else {
-          // All type-3 services in an in-scope ADOC event need event-level
-          // linkage. The Schema Checker determines if they are bundled and
-          // checks their zero Net when linked to an available ADOC parent.
-          // Do not apply legacy FFS tariff prices when that is unclear.
+          // Do not apply legacy FFS tariff prices when ADOC event linkage
+          // is absent or the parent belongs to an earlier unavailable claim.
           status='Unknown';
           remark='CPT '+code+' on an ADOC claim requires event-level pricing/linkage review.';
         }
