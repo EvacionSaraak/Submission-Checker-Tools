@@ -44,6 +44,7 @@
 
   function validateSubmission(documentXml,options={}) {
     const findingsByClaim=new Map();
+    const enhancedFFS=upper(options.receiverID)==='A001';
     const shared=root.AdocValidationShared;
     if(!documentXml || !shared?.getScopeDecision)return findingsByClaim;
     const claims=Array.from(documentXml.getElementsByTagName('Claim')||[]);
@@ -149,10 +150,10 @@
               add(claim,'Invalid','ADOC_CLINICIAN_LINK',
                 'ADOC '+code+' Ordering Clinician does not match its linked parent clinician.',id);
           }
-          if(type==='3' && billedNet!==null && Math.abs(billedNet)>0.005)
+          if(!enhancedFFS && type==='3' && billedNet!==null && Math.abs(billedNet)>0.005)
             add(claim,'Invalid','ADOC_SUPPORT_NET',
               'Supporting CPT '+code+' linked to ADOC '+parentCode+' must have Net 0.',id);
-        } else if(type==='3' && !hasLink && adoc.length) {
+        } else if(type==='3' && !hasLink && adoc.length && !enhancedFFS) {
           // Not every standalone code is necessarily bundled. No unjustified
           // hard failure if the current claim lacks clinical-event grouping.
           add(claim,'Unknown','ADOC_CPT_LINK_REVIEW',
@@ -165,7 +166,7 @@
           const dateRaw=tag(activity,'Start')||
             tag(claim.getElementsByTagName?.('Encounter')?.[0],'Start');
           const date=shared.parseDateKey?.(dateRaw);
-          if(member && clinician && date && billedNet!==null && billedNet>0) {
+          if(!enhancedFFS && member && clinician && date && billedNet!==null && billedNet>0) {
             candidate.push({claim,id,code,series:code[0],member,clinician,date});
           }
         }
