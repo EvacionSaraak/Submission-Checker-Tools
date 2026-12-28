@@ -1705,6 +1705,14 @@
             const receiverID = safeTextByTag(xmlDocument.querySelector('Header'), 'ReceiverID');
             const mergeRemarks = detectNotMergedRemarksByClaim(claims, receiverID);
             const checkpointHistoricalRemarks = buildCheckpointHistoricalRemarksByClaim(claims);
+            // ADOC pre-submission rules use the CURRENT XML only. This never
+            // loads historical claims, prior approvals or submission statuses.
+            const adocSubmissionFindings=typeof window!=='undefined' &&
+              window.AdocPreSubmission?.validateSubmission
+              ? window.AdocPreSubmission.validateSubmission(xmlDocument,{
+                  claimTypeMode,receiverID
+                })
+              : new Map();
             Array.from(claims).forEach(claim => {
                 const missingFields = [];
                 const invalidFields = [];
@@ -2001,6 +2009,13 @@
                     });
                     if (adocFindings.length) {
                         console.log('[SCHEMA][ADOC]', claimID || 'Unknown', adocFindings);
+                    }
+                }
+                for (const adocFinding of adocSubmissionFindings.get(claim) || []) {
+                    if (adocFinding.status === 'Invalid') invalidFields.push(adocFinding.remark);
+                    else if (adocFinding.status === 'Unknown') {
+                        isUnknown = true;
+                        remarks.push(adocFinding.remark);
                     }
                 }
                 if (contract && !packageName) invalidFields.push('Contract.PackageName (null/empty)');
