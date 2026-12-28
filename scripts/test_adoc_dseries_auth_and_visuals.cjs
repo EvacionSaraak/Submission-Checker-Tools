@@ -63,7 +63,7 @@ assert.equal(exemption({diagnostic:'76816'}),true,
 assert.equal(exemption({diagnostic:'70336'}, {receiverID:'OTHER',programme:'ABM'}),true,
   'Explicit ABM program is covered');
 for(const args of [
-  {id:'NOT-AD'}, {date:'31/12/2026 10:00'},
+  {id:'NOT-ADOC'}, {date:'31/12/2026 10:00'},
   {date:'31/12/2026 23:59',id:'IN-SCOPE-AD'},
   {adocClass:null}, {adocClass:'C03'}, {diagnostic:'97803'},
   {type:'3'}, {type:'5'}, {adocClass:'D99'},
