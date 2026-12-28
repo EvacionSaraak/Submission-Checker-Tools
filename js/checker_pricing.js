@@ -1828,12 +1828,18 @@ async function handleRun(options = {}) {
         const claimID=textValue(claim,'ID');
         const acts=Array.from(claim.getElementsByTagName('Activity'));
         if(!acts.some(a=>textValue(a,'Type')==='11'))continue;
-        adocPricingClaimIDs.add(claimID);
+        // Enhanced (A001) remains fee-for-service for actual CPT
+        // reimbursement; ADOC classes are shadow-reporting only. Preserve
+        // its normal CPT tariff and Patient Share checks.
+        const reimbursedUnderADOC=['D001','D004'].includes(pricingReceiverID) ||
+          /\bABM\b/i.test(textValue(claim,'PayerID')||'');
+        if(reimbursedUnderADOC)adocPricingClaimIDs.add(claimID);
         adocPricingClaimNodes.push(claim);
         for(const act of acts){
           const type=textValue(act,'Type');
           const key=claimID+'|'+textValue(act,'ID');
-          if(type==='11' || type==='3')adocPricingActivities.add(key);
+          if(type==='11' || (reimbursedUnderADOC && type==='3'))
+            adocPricingActivities.add(key);
           if(type==='11')adocClassLines.set(key,act);
         }
       }
