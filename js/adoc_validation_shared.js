@@ -313,6 +313,33 @@
     return findings;
   }
 
+  // ADOC D-Series diagnostic services do not need a new pre-authorization.
+  // This is deliberately narrower than "all CPTs beginning with 7 or 8":
+  // the diagnostic must be part of an in-scope -AD claim containing a D-Series
+  // Activity Type 11 class. Pre-2027 FFS, Enhanced and unrelated claims retain
+  // their existing authorization requirements.
+  function isDSeriesDiagnosticAuthorizationExempt(claim, activity, options = {}) {
+    const scope = getScopeDecision(claim, options);
+    if (!scope.active || !scope.applicable || !scope.encounterTypeInScope) return false;
+
+    const receiver = normalizeUpper(options.receiverID);
+    const programme = normalizeUpper(options.programme || options.program || '');
+    const payer = getClaimPayerID(claim);
+    const explicitAbm = /\bABM\b/.test(programme) || /\bABM\b/.test(payer);
+    // D001 = Thiqa; D004 = Daman Basic. ABM needs positive programme evidence.
+    // Daman Enhanced (A001) is still reimbursed via FFS and is not exempt.
+    if (receiver !== 'D001' && receiver !== 'D004' && !explicitAbm) return false;
+
+    const info = getActivityInfo(activity);
+    // Standard five-digit lab (8xxxx) / radiology (7xxxx) medical procedures.
+    if (!/^[78]\d{4}$/.test(info.code) || info.type === ADOC_ACTIVITY_TYPE) return false;
+
+    return getActivities(claim).some(item => {
+      const entry = getActivityInfo(item);
+      return entry.type === ADOC_ACTIVITY_TYPE && /^D0[1-7]$/.test(entry.code);
+    });
+  }
+
   function getObservationFramework(claim, options = {}) {
     const scope = getScopeDecision(claim, options);
     if (!scope.active) return { active: false, activities: [], pending: DOH_PENDING.observations };
@@ -408,6 +435,7 @@
     getClinicianFramework,
     getPricingFramework,
     getClassificationFramework,
+    isDSeriesDiagnosticAuthorizationExempt,
     validateCountingDocument
   });
 
