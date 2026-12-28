@@ -2028,7 +2028,7 @@
                 }
                 invalidFields.forEach(error => remarks.push(error));
                 if (!remarks.length) remarks.push('OK');
-                results.push({ ClaimID: claimID || 'Unknown', Valid: !missingFields.length && !invalidFields.length, Unknown: isUnknown, Remark: remarks.map(message => message && !message.endsWith('.') ? `${message}.` : message).join('\n'),
+                results.push({ ClaimID: claimID || 'Unknown', Valid: !missingFields.length && !invalidFields.length && !isUnknown, Unknown: isUnknown && !missingFields.length && !invalidFields.length, Remark: remarks.map(message => message && !message.endsWith('.') ? `${message}.` : message).join('\n'),
                     ClaimXML: claim.outerHTML, SchemaType: 'claim'
                 });
             });
