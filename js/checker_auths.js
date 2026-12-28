@@ -882,6 +882,18 @@ function validateActivity(activityEl, xlsxMap, claimId, memberId, claimType = ''
     };
   }
 
+  // On an eligible ADOC D-Series diagnostic, pre-authorization is not
+  // required. This must precede the older CT/MRI, 76816, and 86301/73521
+  // activity rules; it does not bypass 76815's separate eligibility check.
+  if (options.adocDSeriesDiagnosticExempt === true) {
+    return {
+      claimId, memberId, id, code, start, description: rule.description || '',
+      netTotal, qty, ordering, authID,
+      xlsRow: {}, xlsAllAuthRows: [], denialCode: '', denialReason: '',
+      remarks: [], unknown: false, adocDSeriesDiagnosticExempt: true
+    };
+  }
+
   // Zero-priced activities do not require authorization validation.
   // Keep 76815's Eligibility-only rule above intact because that is not an
   // authorization requirement.
@@ -1237,17 +1249,45 @@ function validateClaims(xmlDoc, xlsxData, receiverID = '', options = {}) {
 
     const claimResultStart = results.length;
 
-    acts.forEach(a => results.push(validateActivity(a, xlsxMap, cid, mid, claimType, {
-      receiverID,
-      payerID,
-      claimNet,
-      isMaternity,
+    const adocPolicy = typeof window !== 'undefined' && window.AdocValidationShared;
+    const adocOptions = {
+      receiverID, payerID,
       claimTypeMode: options.claimTypeMode || '',
-      eligibilityIndex: options.eligibilityIndex || null
-    })));
+      programme: options.programme || ''
+    };
+    const adocScope = adocPolicy?.getScopeDecision?.(claimEl, adocOptions);
+    const inScopeDSeries = Boolean(
+      adocScope?.active && adocScope?.applicable &&
+      adocScope?.encounterTypeInScope &&
+      (['D001','D004'].includes(String(receiverID || '').trim().toUpperCase()) ||
+        /\bABM\b/i.test(String(adocOptions.programme || payerID || '')))
+    );
+
+    acts.forEach(a => {
+      const diagnosticExempt = Boolean(
+        adocPolicy?.isDSeriesDiagnosticAuthorizationExempt?.(claimEl, a, adocOptions)
+      );
+      const row = validateActivity(a, xlsxMap, cid, mid, claimType, {
+        receiverID, payerID, claimNet, isMaternity,
+        claimTypeMode: options.claimTypeMode || '',
+        eligibilityIndex: options.eligibilityIndex || null,
+        adocDSeriesDiagnosticExempt: diagnosticExempt
+      });
+      if (diagnosticExempt) row.adocDSeriesDiagnosticExempt = true;
+      if (inScopeDSeries &&
+          getText(a, 'Type').trim() === '11' &&
+          /^D0[1-7]$/i.test(getText(a, 'Code').trim())) {
+        row.adocDSeriesClass = true;
+      }
+      results.push(row);
+    });
 
     const claimRows = results.slice(claimResultStart);
-    addClaimLevelApprovalLimitRemark(claimRows, approvalLimitEvaluation);
+    // A claim-wide approval-limit message cannot be attached to an
+    // authorization-exempt D-Series row. Preserve checks on other services.
+    const approvalApplicableRows = claimRows.filter(row =>
+      !row.adocDSeriesDiagnosticExempt && !row.adocDSeriesClass);
+    addClaimLevelApprovalLimitRemark(approvalApplicableRows, approvalLimitEvaluation);
 
     if (isMedicalClaim && uniqueOrderingClinicians.size > 1) {
       if (claimRows.length > 0) {
