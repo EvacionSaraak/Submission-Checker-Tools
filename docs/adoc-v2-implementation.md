@@ -47,6 +47,53 @@ class-shaped code on a non-`-AD` claim.
   `lookupClassPrice(code)`. The claim-level `getClassificationFramework`
   exposes CPT references **as advisory data only**.
 
+## Current-submission ADOC error checking (December 2026 update)
+
+The operational Schema Checker now uses `js/adoc_pre_submission.js` for
+**only the claims in the uploaded XML**. No previous-claim status, remittance
+history, external authorization result, or historical encounter is queried.
+
+Conclusive current-XML checks result in **Invalid**:
+
+- D01–D07 ADOC activities with Net other than zero or non-positive/noninteger Quantity.
+- D-/M-Series diagnostic activities with missing RelatedClaimID or RelatedActivityID
+  observations, or a demonstrably broken parent relationship where both claims
+  are present in the same upload.
+- Diagnostic member/parent clinician mismatches demonstrable in the uploaded XML.
+- Bundled supporting Type 3 CPTs explicitly linked to a current XML ADOC parent
+  with a nonzero Net, except Enhanced FFS shadow-reporting CPTs.
+- More than one payable P/C/S/M class in the same series for the same member,
+  clinician, calendar day **within the uploaded XML**, excluding Enhanced FFS.
+- D-Series diagnostics split into multiple same-class lines for the same member,
+  ordering clinician and day, rather than one line with combined Quantity.
+
+Incomplete evidence results in **Unknown**, not Invalid:
+
+- An eligible -AD claim with no confirmed ADOC class.
+- Unlinked medical CPTs in government ADOC claims whose inclusion/billing method
+  cannot be determined from the XML.
+- Pricing of payable P/C/S/M events without the contracted multiplier and
+  supporting adjuster evidence.
+
+Parent Claim IDs that refer to an **earlier claim not in the current XML are
+not rejected**. Current-XML cross-claim comparisons do not reveal earlier
+claim statuses or history.
+
+The Pricing Checker now uses an ADOC-aware path for government-funded claims:
+D-Series Net 0 and explicitly linked Type 3 supporting CPT Net 0 can be
+evaluated without applying legacy CPT tariffs. Payable P/C/S/M prices
+remain Unknown where contract multipliers/adjusters are unavailable.
+Enhanced (A001) retains FFS CPT and Patient Share pricing with ADOC
+shadow-reporting details.
+
+**This is not the final complete ADOC adjudication engine.**
+Clinical class appropriateness, full event inclusion/counting exceptions,
+historical follow-up and monitoring pathways, the Basic ADOC co-payment
+structure, full adjuster eligibility, provider-specific series multipliers
+and roundings are not conclusively validated here. Current DoH v2.0
+Definitions/Counting Rules and the final production adjudication guidance
+remain necessary references.
+
 ## Intentionally NOT implemented
 
 Do **not** introduce invalid-claim errors merely because an ADOC class differs
