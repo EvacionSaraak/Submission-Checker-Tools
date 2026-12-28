@@ -60,6 +60,7 @@
         set.push(finding(status,ruleId,remark,activityID));
     };
     const candidate=[];
+    const diagnosticCandidates=[];
     for(const claim of claims) {
       const scope=shared.getScopeDecision(claim,options);
       if(!scope.active || !scope.applicable || !scope.encounterTypeInScope)continue;
@@ -81,6 +82,17 @@
         const diagnostic=isADOC && /^[DM]\d{2}$/.test(code);
         const link=adocLink(activity);
         const hasLink=Boolean(link.claimID||link.activityID);
+
+        if(isADOC && /^D0[1-7]$/.test(code)) {
+          const member=upper(tag(claim,'MemberID'));
+          const ordering=upper(tag(activity,'OrderingClinician'));
+          const date=shared.parseDateKey?.(
+            tag(activity,'Start')||
+            tag(claim.getElementsByTagName?.('Encounter')?.[0],'Start')
+          );
+          if(member && ordering && date)
+            diagnosticCandidates.push({claim,id,code,member,ordering,date});
+        }
 
         if(isADOC && code[0]==='D') {
           if(billedNet===null || Math.abs(billedNet)>0.005)
@@ -157,6 +169,25 @@
             candidate.push({claim,id,code,series:code[0],member,clinician,date});
           }
         }
+      }
+    }
+
+    // Same-class diagnostics performed on the same day and ordered by the
+    // same clinician must be ONE D-Series line with combined Quantity.
+    // Different ordering clinicians must remain separate.
+    const dGroups=new Map();
+    for(const item of diagnosticCandidates) {
+      const key=[item.member,item.date,item.ordering,item.code].join('|');
+      if(!dGroups.has(key))dGroups.set(key,[]);
+      dGroups.get(key).push(item);
+    }
+    for(const same of dGroups.values()){
+      if(same.length<2)continue;
+      for(const item of same) {
+        add(item.claim,'Invalid','ADOC_D_CONSOLIDATE',
+          'ADOC '+item.code+' must be reported once for the same member, '+
+          'ordering clinician and date '+item.date+
+          '. Consolidate these diagnostics and combine their Quantity.',item.id);
       }
     }
 
