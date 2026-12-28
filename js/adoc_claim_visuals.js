@@ -28,7 +28,7 @@
         // The claim must actually be visible in this cell. Repeated/blank
         // grouped rows stay blank and are never overwritten or duplicated.
         if (!shownID) continue;
-        if (isAdocClaimID(shownID)) {
+        if (isAdocClaimID(shownID) && cell.style.textDecoration !== 'underline') {
           cell.style.textDecoration = 'underline';
           cell.style.textUnderlineOffset = '2px';
           marked++;
@@ -46,12 +46,17 @@
     pending.add(rootNode);
     if (scheduled) return;
     scheduled = true;
-    Promise.resolve().then(() => {
+    const flush = () => {
       scheduled = false;
       const roots = [...pending];
       pending.clear();
       for (const candidate of roots) underlineClaimIds(candidate);
-    });
+    };
+    // Coalesce large checker tables into one scan per animation frame, rather
+    // than rescanning for every row inserted by the renderer.
+    if (typeof root.requestAnimationFrame === 'function')
+      root.requestAnimationFrame(flush);
+    else Promise.resolve().then(flush);
   }
 
   function install(doc) {
