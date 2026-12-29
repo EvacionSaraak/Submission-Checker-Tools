@@ -346,8 +346,8 @@
   // privileged to practise under another specialty; the caller can supply
   // evidenced privileged license IDs to suppress those exceptional cases.
   function isPrimaryCareSpecialty(specialty) {
-    const normalized=normalizeUpper(specialty).replace(/[._-]+/g,' ').replace(/\\s+/g,' ').trim();
-    return /\\bGENERAL PRACTITIONER\\b|\\bGENERAL PRACTICE\\b|\\bFAMILY MEDICINE\\b|\\bFAMILY PRACTICE\\b|\\bFAMILY PHYSICIAN\\b/.test(normalized)
+    const normalized=normalizeUpper(specialty).replace(/[._-]+/g,' ').replace(/\s+/g,' ').trim();
+    return /\bGENERAL PRACTITIONER\b|\bGENERAL PRACTICE\b|\bFAMILY MEDICINE\b|\bFAMILY PRACTICE\b|\bFAMILY PHYSICIAN\b/.test(normalized)
       || normalized==='GP';
   }
 
