@@ -340,6 +340,47 @@
     });
   }
 
+  // GP / Family Medicine primary care is outside ADOC. Check performing
+  // clinicians on the actual ADOC service event, not a specialist's unrelated
+  // ordering clinician. DoH v2.0 section 1.3 explicitly allows clinicians
+  // privileged to practise under another specialty; the caller can supply
+  // evidenced privileged license IDs to suppress those exceptional cases.
+  function isPrimaryCareSpecialty(specialty) {
+    const normalized=normalizeUpper(specialty).replace(/[._-]+/g,' ').replace(/\\s+/g,' ').trim();
+    return /\\bGENERAL PRACTITIONER\\b|\\bGENERAL PRACTICE\\b|\\bFAMILY MEDICINE\\b|\\bFAMILY PRACTICE\\b|\\bFAMILY PHYSICIAN\\b/.test(normalized)
+      || normalized==='GP';
+  }
+
+  function validatePrimaryCareClinicians(claim, options = {}) {
+    const scope=getScopeDecision(claim,options);
+    if(!scope.active || !scope.applicable || !scope.encounterTypeInScope)return [];
+    const specialties=options.clinicianSpecialtyMap;
+    const names=options.clinicianNameMap;
+    if(!specialties?.get)return [];
+    const privileged=options.privilegedClinicianLicenses;
+    const isPrivileged=license=>privileged?.has?.(license) || privileged?.includes?.(license);
+    const findings=[];
+    const seen=new Set();
+    for(const act of getActivities(claim)){
+      // An ADOC service is led by its Activity Type 11 clinician. Do not
+      // invalidate the specialist event based only on a GP ordering a lab,
+      // or on an unrelated performing clinician on a supporting CPT line.
+      const type=directText(act,'Type');
+      const code=normalizeUpper(directText(act,'Code'));
+      if(type!==ADOC_ACTIVITY_TYPE || !isAdocCode(code))continue;
+      const license=normalizeUpper(directText(act,'Clinician'));
+      if(!license || seen.has(license) || isPrivileged(license))continue;
+      const specialty=normalize(specialties.get(license));
+      if(!isPrimaryCareSpecialty(specialty))continue;
+      seen.add(license);
+      const name=normalize(names?.get?.(license)) || license;
+      findings.push(finding('ADOC_GP_FAMILY_MEDICINE',
+        `ADOC cannot be under ${name} (${specialty})`,
+        {activityID:directText(act,'ID'),code}));
+    }
+    return findings;
+  }
+
   function getObservationFramework(claim, options = {}) {
     const scope = getScopeDecision(claim, options);
     if (!scope.active) return { active: false, activities: [], pending: DOH_PENDING.observations };
@@ -436,6 +477,8 @@
     getPricingFramework,
     getClassificationFramework,
     isDSeriesDiagnosticAuthorizationExempt,
+    isPrimaryCareSpecialty,
+    validatePrimaryCareClinicians,
     validateCountingDocument
   });
 
