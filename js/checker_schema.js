@@ -135,6 +135,7 @@
         const OLD_DUPLICATE_ORDERING_PATTERN = /^Duplicate code\s+.+?\s+with Ordering Clinician\s+.+?\.?$/i;
         const OK_REMARK_PATTERN = /^OK\.?$/i;
         let clinicianSpecialtyMapPromise = null;
+        const clinicianNameMap = new Map();
         let pregnancyDiagnosisDataPromise = null;
 
         // =====================================================================
@@ -851,6 +852,9 @@
                 const licenseIndex = headers.indexOf('Clinician License');
                 const categoryIndex = headers.indexOf('Category');
                 const professionIndex = headers.indexOf('Profession');
+                const nameIndex = headers.findIndex(header =>
+                    /^(?:clinician name|doctor name|physician name|name)$/i.test(header)
+                );
                 const needed = new Set(missing);
 
                 for (let index = headerRowIndex + 1; index < matrix.length && needed.size > 0; index += 1) {
@@ -863,6 +867,8 @@
                         ''
                     ).trim();
                     if (specialty) map.set(license, specialty);
+                    const name = nameIndex >= 0 ? String(row[nameIndex] || '').trim() : '';
+                    if (name) clinicianNameMap.set(license, name);
                     needed.delete(license);
                 }
 
@@ -897,6 +903,8 @@
                             const license = String(row?.['Phy Lic'] || '').trim().toUpperCase();
                             if (!license) return;
                             const specialty = String(row?.Specialty || '').trim();
+                            const name = String(row?.['Clinician Name'] || '').trim();
+                            if (name) clinicianNameMap.set(license, name);
                             if (!map.has(license) || specialty) map.set(license, specialty);
                         });
                         return map;
@@ -2009,6 +2017,21 @@
                     });
                     if (adocFindings.length) {
                         console.log('[SCHEMA][ADOC]', claimID || 'Unknown', adocFindings);
+                    }
+
+                    // GP and Family Medicine primary care may not be submitted
+                    // as ADOC service events, unless specifically privileged
+                    // to perform the service in another specialty.
+                    const primaryCareFindings =
+                        window.AdocValidationShared.validatePrimaryCareClinicians?.(claim, {
+                            claimTypeMode,
+                            payerID,
+                            clinicianSpecialtyMap,
+                            clinicianNameMap,
+                            privilegedClinicianLicenses: options.privilegedClinicianLicenses
+                        }) || [];
+                    for (const entry of primaryCareFindings) {
+                        invalidFields.push(entry.remark);
                     }
                 }
                 for (const adocFinding of adocSubmissionFindings.get(claim) || []) {
