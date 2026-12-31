@@ -9,22 +9,17 @@
   const ADOC_ACTIVITY_TYPE = '11';
   const ADOC_CODE_PATTERN = /^[PCSDM]\d{2}$/i;
 
-  // ADOC v2.0 Classification Mapping Tool / Price List supplied by the user.
-  // Each series is consecutive in v2.0. Keep this registry version-specific;
-  // it is never applied to claims without -AD or before 01-Jan-2027.
-  const V2_CLASS_COUNTS = Object.freeze({ P: 17, C: 56, S: 31, D: 7, M: 4 });
-  const VALID_CLASS_CODES = new Set(
-    Object.entries(V2_CLASS_COUNTS).flatMap(([series, count]) =>
-      Array.from({ length: count }, (_, index) =>
-        series + String(index + 1).padStart(2, '0'))
-    )
-  );
-
-  // All ADOC gross base prices live in tariff.js, sourced from the 2027
-  // Mandatory Tariff. Legacy CPT facility factors never apply here.
+  // The 2027 Mandatory Tariff is the sole class-code and base-price source.
+  // Never duplicate ADOC class/pricing lists in general checker files.
   const tariff = root.AdocTariff2027 ||
     (typeof require === 'function' ? require('./tariff.js') : null);
   if (!tariff) throw new Error('Load ADOC tariff.js before scope.js');
+  const VALID_CLASS_CODES = new Set(tariff.byCode.keys());
+  const V2_CLASS_COUNTS = Object.freeze(Object.fromEntries(
+    Object.entries(tariff.SERIES).map(([series, codes]) =>
+      [series, Object.keys(codes).length]
+    )
+  ));
 
   function getAdocBasePrice(code) {
     return tariff.getBasePrice(code);
