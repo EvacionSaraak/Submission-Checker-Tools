@@ -3230,11 +3230,11 @@ await run('Only Claim IDs ending in -AD are recognized as ADOC claims', () => {
     const claim = makeAdocTestClaim(id);
     assert(adocShared.hasAdocClaimSuffix(claim) === active,
       'ADOC suffix classification mismatch for ' + id);
-    const scope = adocShared.getScopeDecision(claim, { claimTypeMode: 'MEDICAL' });
+    const scope = adocShared.getScopeDecision(claim, { claimTypeMode: 'MEDICAL', receiverID: 'D001' });
     assert(scope.active === active,
       'ADOC framework scope must follow claim ID suffix for ' + id);
     for (const framework of ['getPricingFramework', 'getObservationFramework', 'getClinicianFramework']) {
-      const info = adocShared[framework](claim, { claimTypeMode: 'MEDICAL' });
+      const info = adocShared[framework](claim, { claimTypeMode: 'MEDICAL', receiverID: 'D001' });
       assert(info.active === active,
         framework + ' must follow -AD suffix for ' + id);
     }
@@ -3243,16 +3243,16 @@ await run('Only Claim IDs ending in -AD are recognized as ADOC claims', () => {
 
 await run('ADOC Type 11 applies only to suffixed claims and retains existing date scope', () => {
   const nonAdoc = makeAdocTestClaim('C1', { activityCode: 'P01', activityType: '3' });
-  assert(adocShared.validateSchemaClaim(nonAdoc, { claimTypeMode: 'MEDICAL' }).length === 0,
+  assert(adocShared.validateSchemaClaim(nonAdoc, { claimTypeMode: 'MEDICAL', receiverID: 'D001' }).length === 0,
     'Ordinary claims must not undergo ADOC-specific class or Type 11 validation');
 
   const wrongType = makeAdocTestClaim('C1-AD', { activityCode: 'P01', activityType: '3' });
-  assert(adocShared.validateSchemaClaim(wrongType, { claimTypeMode: 'MEDICAL' })
+  assert(adocShared.validateSchemaClaim(wrongType, { claimTypeMode: 'MEDICAL', receiverID: 'D001' })
     .some(item => item.ruleId === 'ADOC_ACTIVITY_TYPE'),
   'Recognized ADOC class on -AD claim must use Type 11');
 
   const rightType = makeAdocTestClaim('C1-AD', { activityCode: 'P01', activityType: '11' });
-  assert(adocShared.validateSchemaClaim(rightType, { claimTypeMode: 'MEDICAL' }).length === 0,
+  assert(adocShared.validateSchemaClaim(rightType, { claimTypeMode: 'MEDICAL', receiverID: 'D001' }).length === 0,
     'Valid suffixed ADOC claim should pass class/type checks');
 
   const beforeDate = makeAdocTestClaim('C1-AD', { start: '31/12/2026 10:00', activityType: '3' });
@@ -3261,7 +3261,7 @@ await run('ADOC Type 11 applies only to suffixed claims and retains existing dat
   'The existing 2027 effective date still applies to tagged ADOC claims');
 
   const inpatient = makeAdocTestClaim('C1-AD', { encounterType: '3' });
-  assert(adocShared.validateSchemaClaim(inpatient, { claimTypeMode: 'MEDICAL' })
+  assert(adocShared.validateSchemaClaim(inpatient, { claimTypeMode: 'MEDICAL', receiverID: 'D001' })
     .some(item => item.ruleId === 'ADOC_ENCOUNTER_SCOPE'),
   'The suffix must not allow ADOC coding in inpatient encounters');
 });
