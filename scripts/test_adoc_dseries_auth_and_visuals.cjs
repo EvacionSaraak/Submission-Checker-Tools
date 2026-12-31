@@ -3,8 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const adoc=require('../js/adoc_validation_shared.js');
-const visuals=require('../js/adoc_claim_visuals.js');
+const adoc=require('../js/adoc/scope.js');
+const visuals=require('../js/adoc/claim_ids.js');
 
 function node(tag,text='',children=[]) {
   const item={tagName:tag,localName:tag,nodeName:tag,textContent:text,children};
