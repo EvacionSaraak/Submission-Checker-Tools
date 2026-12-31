@@ -1693,7 +1693,7 @@ async function handleRun(options = {}) {
         .map(claim => ({
           claim,
           framework: window.AdocValidationShared.getPricingFramework(claim, {
-            claimTypeMode: selectedMode
+            claimTypeMode: selectedMode, receiverID: pricingReceiverID
           })
         }))
         .filter(entry => entry.framework.active && entry.framework.activities.length > 0);
