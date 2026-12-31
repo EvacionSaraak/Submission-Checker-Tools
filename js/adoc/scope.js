@@ -45,7 +45,7 @@
       'Rules for specialties that legitimately span multiple ADOC classes.'
     ],
     pricing: [
-      'The v2.0 base prices are available for lookup; full contracted prices still require external evidence.',
+      'Mandatory Tariff 2027 class gross base prices are known; claim Net still requires contracted series multipliers and adjusters.',
       'Evidence and rules for applying v2.0 adjusters, contractual multipliers, rounding and patient-share.',
       'Final Counting Rules governing highest-priced same-series selection and zero-value secondary classes.'
     ],
