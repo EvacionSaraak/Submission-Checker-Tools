@@ -38,7 +38,7 @@ const nameMap=new Map([
   ['GD-GP','Dr Example GP'],['GD-FM','Dr Example Family'],
   ['GD-SPEC','Dr Example Specialist']
 ]);
-const options={claimTypeMode:'MEDICAL',clinicianSpecialtyMap:specialtyMap,
+const options={claimTypeMode:'MEDICAL',receiverID:'D001',clinicianSpecialtyMap:specialtyMap,
   clinicianNameMap:nameMap};
 const findings=cl=>adoc.validatePrimaryCareClinicians(cl,options).map(f=>f.remark);
 
