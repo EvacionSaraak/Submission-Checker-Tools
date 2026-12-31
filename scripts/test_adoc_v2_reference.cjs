@@ -47,14 +47,14 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
   assert.equal(adoc.getAdocBasePrice('S55'),undefined,'Unknown class must not be priced');
 
   const valid=makeClaim();
-  assert.equal(adoc.getScopeDecision(valid,{claimTypeMode:'MEDICAL'}).active,true);
-  assert.deepEqual(adoc.validateSchemaClaim(valid,{claimTypeMode:'MEDICAL'}),[]);
-  assert.deepEqual(adoc.getPricingFramework(valid,{claimTypeMode:'MEDICAL'}).basePrices,{P12:814.49});
+  assert.equal(adoc.getScopeDecision(valid,{claimTypeMode:'MEDICAL',receiverID:'D001'}).active,true);
+  assert.deepEqual(adoc.validateSchemaClaim(valid,{claimTypeMode:'MEDICAL',receiverID:'D001'}),[]);
+  assert.deepEqual(adoc.getPricingFramework(valid,{claimTypeMode:'MEDICAL',receiverID:'D001'}).basePrices,{P12:814.49});
 
   const rejected=makeClaim({activityCode:'S55'});
-  assert(adoc.validateSchemaClaim(rejected,{claimTypeMode:'MEDICAL'}).some(f=>f.ruleId==='ADOC_UNKNOWN_CLASS'));
+  assert(adoc.validateSchemaClaim(rejected,{claimTypeMode:'MEDICAL',receiverID:'D001'}).some(f=>f.ruleId==='ADOC_UNKNOWN_CLASS'));
   const mclass=makeClaim({activityCode:'M04',activityType:'3'});
-  assert(adoc.validateSchemaClaim(mclass,{claimTypeMode:'MEDICAL'}).some(f=>f.ruleId==='ADOC_ACTIVITY_TYPE'));
+  assert(adoc.validateSchemaClaim(mclass,{claimTypeMode:'MEDICAL',receiverID:'D001'}).some(f=>f.ruleId==='ADOC_ACTIVITY_TYPE'));
 
   for (const claim of [
     makeClaim({id:'NOT-ADOC',activityCode:'S55'}),
@@ -62,9 +62,9 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
     makeClaim({id:'NOT-ADOC',activityCode:'M04',activityType:'3'}),
     makeClaim({start:'31/12/2026 10:00',activityCode:'M04',activityType:'3'})
   ]) {
-    assert.deepEqual(adoc.validateSchemaClaim(claim,{claimTypeMode:'MEDICAL'}),[],
+    assert.deepEqual(adoc.validateSchemaClaim(claim,{claimTypeMode:'MEDICAL',receiverID:'D001'}),[],
       'Class and type rules cannot leak to non-ADOC or pre-2027 claims');
-    assert.equal(adoc.getClassificationFramework(claim,{claimTypeMode:'MEDICAL'}).active,false);
+    assert.equal(adoc.getClassificationFramework(claim,{claimTypeMode:'MEDICAL',receiverID:'D001'}).active,false);
   }
 
   for(const start of ['', '31/12/2026 23:00']) {
@@ -72,7 +72,7 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
     endAfterGoLive.getElementsByTagName('Encounter')[0].children.push({
       tagName:'End',textContent:'02/01/2027 09:00'
     });
-    assert.equal(adoc.getScopeDecision(endAfterGoLive,{claimTypeMode:'MEDICAL'}).active,false,
+    assert.equal(adoc.getScopeDecision(endAfterGoLive,{claimTypeMode:'MEDICAL',receiverID:'D001'}).active,false,
       'An end date in 2027 cannot enable ADOC without a qualifying start date');
   }
 
@@ -129,7 +129,7 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
       'No event-leading clinician: no inferred definitive classification');
 
     const claimWithCpt=makeClaim({activityCode:'D05',extraCpt:'85025'});
-    const framework=adoc.getClassificationFramework(claimWithCpt,{claimTypeMode:'MEDICAL'});
+    const framework=adoc.getClassificationFramework(claimWithCpt,{claimTypeMode:'MEDICAL',receiverID:'D001'});
     assert.equal(framework.loaded,true);
     assert.equal(framework.advisoryOnly,true);
     assert.equal(framework.mappings.length,1);
@@ -137,7 +137,7 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
     assert.deepEqual(adoc.validateCountingDocument(null),[],
       'Counting rules must remain disabled');
     // Checking base price must NEVER compare a raw Activity.Net or reject it.
-    assert.deepEqual(adoc.validateSchemaClaim(makeClaim({activityCode:'M04'}),{claimTypeMode:'MEDICAL'}),[]);
+    assert.deepEqual(adoc.validateSchemaClaim(makeClaim({activityCode:'M04'}),{claimTypeMode:'MEDICAL',receiverID:'D001'}),[]);
   } finally {
     globalThis.fetch=oldFetch;
   }
