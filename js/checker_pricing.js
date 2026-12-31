@@ -1683,21 +1683,11 @@ async function handleRun(options = {}) {
     console.log(`[PRICING] ReceiverID: ${pricingReceiverID || '(MISSING)'}`);
 
     // -------------------------------------------------------------------------
-    // ADOC 2027 PRICING FRAMEWORK
-    // This detects post-01-Jan-2027 ADOC activities and records their scope, but
-    // DOES NOT invent a price or override the current tariff engine.
-    //
-    // DOH INPUT STILL REQUIRED TO FINISH ADOC PRICING:
-    //   1. Final ADOC Price List with base price for every class.
-    //   2. All adjusters, factors, payer rules, rounding and patient-share rules.
-    //   3. Final ADOC Counting Rules, especially same-patient / same-clinician /
-    //      same-day same-series highest-price and zero-value secondary handling.
-    //   4. Final Claims & Adjudication Rules describing how ADOC replaces or
-    //      coexists with CPT/service-level billing in production.
-    //
-    // The hook is intentionally non-blocking until those sources are supplied.
-    // Dental and self-pay remain outside ADOC under Definitions Manual v1.4.
-    // -------------------------------------------------------------------------
+    // ADOC scope and provenance are recorded for diagnostics. The ADOC
+    // 2027 gross tariff is in js/adoc/tariff.js; the pricing adapter lives
+    // in js/adoc/pricing.js. Never apply legacy CPT facility factors here.
+    // Contracted ADOC series multipliers, adjusters and patient share must
+    // be evidenced before marking a payable ADOC Net amount Valid.
     if (window.AdocValidationShared) {
       const adocPricingClaims = Array.from(xmlDoc.getElementsByTagName('Claim'))
         .map(claim => ({
@@ -1721,7 +1711,7 @@ async function handleRun(options = {}) {
       }));
 
       if (adocPricingClaims.length) {
-        console.info('[PRICING][ADOC] 2027 framework active; price validation pending final DoH price/counting rules.', window._lastAdocPricingFramework);
+        console.info('[PRICING][ADOC] 2027 framework active; tariff loaded, full Net validation awaits documented series multiplier/adjusters.', window._lastAdocPricingFramework);
       }
     }
 
