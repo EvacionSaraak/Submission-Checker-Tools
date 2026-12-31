@@ -11,9 +11,12 @@
   <h2>Checker Modifiers</h2>
 
   <p class="hint">
-    Load one XML file and one Eligibility XLSX. The script looks for &lt;Observation&gt; entries where
-    &lt;Code&gt; is <code>CPT modifier</code> and &lt;Value&gt; is <code>24</code> or <code>52</code>,
-    then matches by Member (Card Number), Ordered On (date) and Clinician to the spreadsheet. For ADOC claims (Thiqa D001 or Daman Basic D004, 2027 onwards), Modifiers 24 and 52 must be replaced by FollowupExemption and Followup14day observations. Daman Enhanced retains regular fee-for-service modifier checks.
+    Upload an XML file to check modifiers. An Eligibility XLSX is required for
+    regular fee-for-service claims, including Daman Enhanced. For ADOC-only
+    submissions (Thiqa D001 or Daman Basic D004, from 1 January 2027),
+    XML alone is sufficient: Modifier 24 must use the FollowupExemption
+    indicator, and Modifier 52 must use Followup14day. ADOC indicator
+    observations are also checked for valid codes, types and values.
   </p>
 
   <div id="modifiers-panel">
@@ -23,7 +26,7 @@
     </div>
 
     <div class="form-row">
-      <label for="xlsx-file">Upload Eligibility XLSX</label>
+      <label for="xlsx-file">Upload Eligibility XLSX (optional for ADOC-only)</label>
       <input type="file" id="xlsx-file" accept=".xlsx" />
     </div>
   </div>
