@@ -13,7 +13,7 @@
   <p class="hint">
     Load one XML file and one Eligibility XLSX. The script looks for &lt;Observation&gt; entries where
     &lt;Code&gt; is <code>CPT modifier</code> and &lt;Value&gt; is <code>24</code> or <code>52</code>,
-    then matches by Member (Card Number), Ordered On (date) and Clinician to the spreadsheet. This tool will only display claims from Thiqa/DAMAN with cpt modifiers.
+    then matches by Member (Card Number), Ordered On (date) and Clinician to the spreadsheet. For ADOC claims (Thiqa D001 or Daman Basic D004, 2027 onwards), Modifiers 24 and 52 must be replaced by FollowupExemption and Followup14day observations. Daman Enhanced retains regular fee-for-service modifier checks.
   </p>
 
   <div id="modifiers-panel">
@@ -46,8 +46,11 @@
   <!-- SheetJS (required) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 
-  <!-- Main script -->
-  <script src="../js/checker_modifiers.js?v=20261109-mod52-patientshare" defer></script>
+  <!-- ADOC policies load before the Modifier Checker; only D001/D004 Wave 1 -->
+  <script src="../js/adoc/tariff.js?v=20261231-wave1-modifiers" defer></script>
+  <script src="../js/adoc/scope.js?v=20261231-wave1-modifiers" defer></script>
+  <script src="../js/adoc/modifiers.js?v=20261231-wave1-modifiers" defer></script>
+  <script src="../js/checker_modifiers.js?v=20261231-wave1-modifiers" defer></script>
   <script src="../js/table_clipboard.js"></script>
   <script src="../js/adoc/claim_ids.js?v=20261231-final-2027-tariff"></script>
 </body>
