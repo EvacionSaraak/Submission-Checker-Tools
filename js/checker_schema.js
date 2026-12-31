@@ -1987,25 +1987,12 @@
                 });
 
                 // -----------------------------------------------------------------
-                // ADOC 2027 FRAMEWORK
-                // Only -AD-suffixed Claim IDs are ADOC; the existing effective
-                // date of 01-Jan-2027 still governs the framework.
-                // The shared module currently enforces only objective v1.4 rules:
-                //   * ADOC class codes use Activity Type 11.
-                //   * ADOC code shape is Pxx/Cxx/Sxx/Dxx.
-                //   * ADOC is limited to Encounter Types 1, 10 and 103.
-                //   * Dental and self-pay activities are outside ADOC scope.
-                //
-                // DOH INPUT STILL REQUIRED TO FINISH SCHEMA ADOC VALIDATION:
-                //   1. Final 2027 Claims & Adjudication Rules / production XML spec.
-                //   2. Rule defining when an in-scope outpatient claim MUST contain
-                //      an ADOC service event (absence cannot yet be safely invalidated).
-                //   3. Final primary-care, diagnostic-origin and exclusion handling.
-                //   4. Official ADOC class/code crosswalk if DoH publishes one.
-                //
-                // Until those are received, do not infer an ADOC class from CPT,
-                // diagnosis or specialty and do not require ADOC on every 2027 claim.
-                // -----------------------------------------------------------------
+                // ADOC schema integration: class and scope validation live in
+                // js/adoc/scope.js; same-submission event checks live in
+                // js/adoc/events.js; clinician restrictions use the loaded
+                // clinician reference. This adapter only merges findings into
+                // the standard Valid / Invalid / Unknown Schema results.
+                // No previous claim or submission status can be retrieved.
                 if (window.AdocValidationShared) {
                     const adocFindings = window.AdocValidationShared.validateSchemaClaim(claim, {
                         claimTypeMode,
