@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
-const shared=require('../js/adoc_validation_shared.js');
-const pre=require('../js/adoc_pre_submission.js');
+const shared=require('../js/adoc/scope.js');
+const pre=require('../js/adoc/events.js');
 
 function el(name,text='',children=[]) {
   const n={localName:name,tagName:name,textContent:text,children};
