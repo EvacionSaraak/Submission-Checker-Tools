@@ -2451,6 +2451,18 @@ async function handleRun(options = {}) {
         return;
       }
 
+      if(row._adocPricingRow){
+        // The ADOC pricing module owns the class/linked-support tariff verdict.
+        // Ordinary CPT business findings must not override that decision with
+        // a facility-factor, E&M or non-ADOC patient-share rule.
+        const remark=String(row.Remarks||'').trim();
+        row.findings=remark?[asMedicalFinding({
+          ruleId:'ADOC_PRICING',status:row.status,remark,
+          claimID:row.ClaimID,activityID:row.ActivityID,code:row.CPT
+        })]:[];
+        return;
+      }
+
       const pricingRemark = String(row.Remarks || '').trim();
       const pricingStatus = String(row.status || '').trim() || 'Invalid';
       row.findings = Array.isArray(row.findings) ? row.findings.slice() : [];
