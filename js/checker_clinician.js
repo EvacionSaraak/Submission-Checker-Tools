@@ -811,11 +811,12 @@
           ? 'DENTAL'
           : '';
 
+      const adocReceiverID = getText(xmlDoc.querySelector('Header'), 'ReceiverID');
       const adocClinicianClaims = Array.from(claims)
         .map(claim => ({
           claim,
           framework: window.AdocValidationShared.getClinicianFramework(claim, {
-            claimTypeMode
+            claimTypeMode, receiverID: adocReceiverID
           })
         }))
         .filter(entry => entry.framework.active && entry.framework.activities.length > 0);
