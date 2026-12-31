@@ -60,8 +60,8 @@ assert.equal(exemption({diagnostic:'86301'}, {receiverID:'D004'}),true,
   'Daman Basic lab code starting 8 is also exempt');
 assert.equal(exemption({diagnostic:'76816'}),true,
   'Radiology/ultrasound code 76816 receives the same D-series exception');
-assert.equal(exemption({diagnostic:'70336'}, {receiverID:'OTHER',programme:'ABM'}),true,
-  'Explicit ABM program is covered');
+assert.equal(exemption({diagnostic:'70336'}, {receiverID:'OTHER',programme:'ABM'}),false,
+  'ABM is not enabled under the current D001/D004-only rollout');
 for(const args of [
   {id:'NOT-ADOC'}, {date:'31/12/2026 10:00'},
   {date:'31/12/2026 23:59',id:'IN-SCOPE-AD'},
