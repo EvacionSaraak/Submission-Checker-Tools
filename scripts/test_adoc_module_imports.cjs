@@ -28,7 +28,8 @@ for(const name of htmlFiles){
   before('scope.js','events.js');
   before('scope.js','pricing.js');
   before('tariff.js','pricing.js');
-  if(html.includes('checker_pricing.js'))before('pricing.js','pricing.js');
+  if(html.includes('checker_pricing.js'))
+    assert(imports.includes('pricing.js'),name+' must load central ADOC pricing module');
 }
 assert(checked>=5,'Too few HTML checker pages load organized ADOC modules');
 const pricing=fs.readFileSync(path.join(root,'js/checker_pricing.js'),'utf8');
