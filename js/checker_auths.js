@@ -1258,9 +1258,7 @@ function validateClaims(xmlDoc, xlsxData, receiverID = '', options = {}) {
     const adocScope = adocPolicy?.getScopeDecision?.(claimEl, adocOptions);
     const inScopeDSeries = Boolean(
       adocScope?.active && adocScope?.applicable &&
-      adocScope?.encounterTypeInScope &&
-      (['D001','D004'].includes(String(receiverID || '').trim().toUpperCase()) ||
-        /\bABM\b/i.test(String(adocOptions.programme || payerID || '')))
+      adocScope?.encounterTypeInScope
     );
 
     acts.forEach(a => {
