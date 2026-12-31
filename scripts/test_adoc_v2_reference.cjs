@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const reference = require('../js/adoc_v2_reference.js');
-const adoc = require('../js/adoc_validation_shared.js');
+const reference = require('../js/adoc/reference.js');
+const adoc = require('../js/adoc/scope.js');
 
 function element(fields) {
   return {
@@ -39,7 +39,7 @@ function makeClaim({id='TEST-AD',start='01/01/2027 08:00',encounterType='1',
   for (const code of ['S55','D08','P18','M05']) {
     assert(!adoc.VALID_CLASS_CODES.has(code),code+' must not be a v2.0 class');
   }
-  for (const [code,amount] of Object.entries({P12:814.49,C52:293.05,C56:0,D05:0,M01:261.31,M04:4554.58})) {
+  for (const [code,amount] of Object.entries({P12:814.49,C52:293.05,C56:0,S24:215,D05:0,M01:261.31,M04:4554.58})) {
     assert.equal(adoc.getAdocBasePrice(code),amount,'Wrong v2.0 base price for '+code);
   }
   assert.equal(adoc.getAdocBasePrice('S30'),null,'N/A price must not become zero');
