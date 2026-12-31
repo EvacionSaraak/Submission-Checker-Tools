@@ -86,7 +86,8 @@
     return {
       description: row[0],
       // Mandatory Tariff 2027 is the authoritative base-price reference.
-      basePriceAED: root.AdocTariff2027?.getBasePrice(code) ?? factor(row[1]),
+      basePriceAED: root.AdocTariff2027?.lookup(code)
+        ? root.AdocTariff2027.getBasePrice(code) : factor(row[1]),
       paediatric: factor(row[2]), senior: factor(row[3]),
       newPatient: factor(row[4]), telemedicine: factor(row[5]),
       followup8to14Days: factor(row[6])
