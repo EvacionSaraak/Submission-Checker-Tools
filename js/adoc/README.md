@@ -10,11 +10,45 @@ call it through small adapters rather than maintaining separate ADOC tariff rule
 | `reference.js` | v2.0 CPT, clinician, diagnosis mappings and adjuster metadata | `AdocV2Reference` |
 | `events.js` | Current-XML diagnostic linking, quantities, grouping and service-event rules | `AdocPreSubmission` |
 | `pricing.js` | Decide ADOC vs FFS and return an ADOC pricing result | `AdocPricing2027` |
+| `modifiers.js` | Replace legacy 24/52 with ADOC follow-up indicators; validate indicator observation structure | `AdocModifierRules` |
 | `claim_ids.js` | Underline only displayed IDs ending `-AD` | `AdocClaimVisuals` |
 
 Load in browser order: `tariff.js`, `reference.js` (where used),
-`scope.js`, `events.js` (where used), `pricing.js` (for Pricing),
+`scope.js`, `events.js` (where used), `modifiers.js` (for Modifiers), `pricing.js` (for Pricing),
 then the general checker. `claim_ids.js` is a display-only accessory.
+
+## Current go-live scope — internal rollout
+
+Only **Header.ReceiverID D001 (Thiqa) or D004 (Daman Basic)** triggers
+our ADOC checks on post-2027 claims ending in `-AD`. Daman Enhanced
+(`A001`), ABM, other payers and missing ReceiverID **must not** use ADOC
+rules until explicitly enabled. The workshop lists ABM in official Wave 1,
+but the internal checker intentionally defers ABM at the user's request.
+Daman Basic and Enhanced may share `Claim.PayerID=A001`, so `PayerID`
+cannot safely substitute for `Header.ReceiverID`.
+
+## ADOC modifiers and indicator observations
+
+Source: DoH *ADOC Go-Live — Technical Details*, workshop dated December
+2026, slides 6, 16 and 18–19.
+
+- Modifier 24 is replaced by `FollowupExemption`.
+- Modifier 52 is replaced by `Followup14day`.
+- These are **case-sensitive Observation.Code** values on the
+  **Activity Type 11 ADOC** line, with Observation.Type=`Text`.
+- Values 3750 (Yes) / 3751 (No) are allowed; only
+  `MultipleClinicianIndicator` and `GroupSessionIndicator` also allow
+  3752 (N/A) / 3753 (Not Stated).
+- `NewPatient`, `Followup7day`, `Followup14day`,
+  `FollowupExemption`, `ClinicianPrivilegingIndicator`,
+  `MultipleClinicianIndicator`, `GroupSessionIndicator` are the
+  seven recognized indicators.
+- **Never infer a required follow-up indicator solely from the current
+  XML**, since earlier encounters cannot be queried. Legacy modifier
+  25/50 cost rules are not an ADOC price validator and return
+  **Unknown** for an ADOC line rather than an incorrect tariff error.
+- Daman Enhanced continues existing FFS modifier checking; we do not
+  apply ADOC indicator rules to it even if a claim is suffixed `-AD`.
 
 ## Tariff source and rule boundaries
 
