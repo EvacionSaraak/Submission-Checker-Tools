@@ -7,6 +7,9 @@
 
   const EFFECTIVE_DATE_KEY = '2027-01-01';
   const ADOC_ACTIVITY_TYPE = '11';
+  // Current checker rollout: Thiqa and Daman Basic ONLY. Although the DoH
+  // workshop also names ABM, the user has not enabled ABM or Enhanced here.
+  const SUPPORTED_RECEIVER_IDS = new Set(['D001', 'D004']);
   const ADOC_CODE_PATTERN = /^[PCSDM]\d{2}$/i;
 
   // The 2027 Mandatory Tariff is the sole class-code and base-price source.
@@ -163,6 +166,7 @@
 
   function getScopeDecision(claim, options = {}) {
     const adocClaim = hasAdocClaimSuffix(claim);
+    const receiverID = normalizeUpper(options.receiverID);
     const effective = isEffectiveForClaim(claim);
     const mode = getClaimMode(options);
     const selfPay = isSelfPayClaim(claim, options);
@@ -170,6 +174,13 @@
 
     if (!adocClaim) {
       return { active: false, applicable: false, reason: 'no-adoc-claim-suffix', encounterType };
+    }
+
+    // Do not identify the programme from Claim.PayerID: Daman Basic and
+    // Enhanced may share the same payer identifier. The XML Header ReceiverID
+    // is required; when it is unavailable we cannot safely apply ADOC rules.
+    if (!SUPPORTED_RECEIVER_IDS.has(receiverID)) {
+      return {active:false,applicable:false,reason:'receiver-not-enabled',encounterType};
     }
 
     // Preserve the existing 01-Jan-2027 ADOC validation effective date.
@@ -277,13 +288,7 @@
     const scope = getScopeDecision(claim, options);
     if (!scope.active || !scope.applicable || !scope.encounterTypeInScope) return false;
 
-    const receiver = normalizeUpper(options.receiverID);
-    const programme = normalizeUpper(options.programme || options.program || '');
-    const payer = getClaimPayerID(claim);
-    const explicitAbm = /\bABM\b/.test(programme) || /\bABM\b/.test(payer);
-    // D001 = Thiqa; D004 = Daman Basic. ABM needs positive programme evidence.
-    // Daman Enhanced (A001) is still reimbursed via FFS and is not exempt.
-    if (receiver !== 'D001' && receiver !== 'D004' && !explicitAbm) return false;
+    // The shared scope gate already requires ReceiverID D001 or D004.
 
     const info = getActivityInfo(activity);
     // Standard five-digit lab (8xxxx) / radiology (7xxxx) medical procedures.
@@ -411,6 +416,7 @@
   const api = Object.freeze({
     EFFECTIVE_DATE_KEY,
     ADOC_ACTIVITY_TYPE,
+    SUPPORTED_RECEIVER_IDS,
     ADOC_CODE_PATTERN,
     VALID_CLASS_CODES,
     V2_CLASS_COUNTS,
