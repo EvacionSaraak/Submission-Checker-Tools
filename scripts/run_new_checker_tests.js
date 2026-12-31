@@ -7,7 +7,7 @@ const vm = require('vm');
 const dxRules = require(path.join(__dirname, '..', 'js', 'dx_rules.js'));
 const exclusionHelpers = require(path.join(__dirname, '..', 'js', 'checker_exclusions.js'));
 const medicalShared = require(path.join(__dirname, '..', 'js', 'medical_validation_shared.js'));
-const adocShared = require(path.join(__dirname, '..', 'js', 'adoc_validation_shared.js'));
+const adocShared = require(path.join(__dirname, '..', 'js', 'adoc', 'scope.js'));
 
 (async () => {
 
