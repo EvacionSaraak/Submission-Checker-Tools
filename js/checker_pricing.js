@@ -1801,60 +1801,30 @@ async function handleRun(options = {}) {
       usingBundledDrugs = !!drugsMap;
       console.log('[PRICING] Bundled drugs map loaded, entries:', drugsMap ? drugsMap.size : 0);
     }
-    // Load factor rules from bundled resources/Factors.xlsx (Medical mode only; throws user-facing error if unavailable in medical mode)
-    const factorRules = await loadBundledFactorRules(isMedicalMode);
-    console.log('[PRICING] Factor rules loaded, count:', factorRules ? factorRules.length : 0);
-
     showProgress(25, 'Parsing pricing data');
     if (pricingReceiverID !== 'D001' && pricingReceiverID !== 'A001') {
       console.log(`[PRICING] ReceiverID "${pricingReceiverID}" is non-Thiqa/non-Daman — configured pricing rules will determine applicability.`);
     }
     const extracted = extractPricingRecords(xmlDoc);
-    // Preserve ADOC event pricing semantics instead of incorrectly applying
-    // legacy fee-for-service CPT/mandatory-tariff rules to ADOC-classified
-    // claims. Pricing that depends on an absent contract/adjuster remains
-    // Unknown, not Invalid or a fabricated Valid result.
-    const adocPricingClaimIDs=new Set();
-    const adocPricingActivities=new Set();
-    const adocLinkedCptActivities=new Set();
-    const adocClassLines=new Map();
-    const adocPricingClaimNodes=[];
-    if (window.AdocValidationShared?.getScopeDecision) {
-      for(const claim of Array.from(xmlDoc.getElementsByTagName('Claim'))) {
-        const scope=window.AdocValidationShared.getScopeDecision(claim,{
-          claimTypeMode:selectedMode
-        });
-        if(!scope.active || !scope.applicable || !scope.encounterTypeInScope)continue;
-        const claimID=textValue(claim,'ID');
-        const acts=Array.from(claim.getElementsByTagName('Activity'));
-        if(!acts.some(a=>textValue(a,'Type')==='11'))continue;
-        // Enhanced (A001) remains fee-for-service for actual CPT
-        // reimbursement; ADOC classes are shadow-reporting only. Preserve
-        // its normal CPT tariff and Patient Share checks.
-        const reimbursedUnderADOC=['D001','D004'].includes(pricingReceiverID) ||
-          /\bABM\b/i.test(textValue(claim,'PayerID')||'');
-        if(reimbursedUnderADOC)adocPricingClaimIDs.add(claimID);
-        adocPricingClaimNodes.push(claim);
-        for(const act of acts){
-          const type=textValue(act,'Type');
-          const key=claimID+'|'+textValue(act,'ID');
-          if(type==='11' || (reimbursedUnderADOC && type==='3'))
-            adocPricingActivities.add(key);
-          if(type==='11')adocClassLines.set(key,act);
-        }
-      }
-    }
+    // Route ADOC class and supporting lines through the dedicated ADOC
+    // backend. CPT facility-factor rules must NEVER price ADOC classes.
+    const adocPricingContext=window.AdocPricing2027?.buildContext(xmlDoc,{
+      claimTypeMode:selectedMode,receiverID:pricingReceiverID,getText:textValue
+    });
+    if(!adocPricingContext)
+      throw new Error('ADOC pricing module was not loaded. Check js/adoc/pricing.js.');
+    const adocPricingClaimIDs=adocPricingContext.reimbursedClaimIDs;
+    const containsLegacyMedicalRows=isMedicalMode && extracted.some(rec=>
+      !adocPricingContext.activities.has(
+        String(rec.ClaimID||'')+'|'+String(rec.ActivityID||'')
+      )
+    );
+    // ADOC-only submissions must not require or load legacy Factors.xlsx.
+    // Mixed and ordinary FFS submissions still use existing facility rules.
+    const factorRules=containsLegacyMedicalRows
+      ? await loadBundledFactorRules(true) : [];
+    console.log('[PRICING] Legacy factor rows present:',containsLegacyMedicalRows);
 
-    for(const claim of adocPricingClaimNodes){
-      const claimID=textValue(claim,'ID');
-      for(const act of Array.from(claim.getElementsByTagName('Activity'))){
-        if(textValue(act,'Type')!=='3')continue;
-        const link=window.AdocPreSubmission?.adocLink?.(act);
-        if(link?.claimID && link?.activityID &&
-           adocClassLines.has(link.claimID+'|'+link.activityID))
-          adocLinkedCptActivities.add(claimID+'|'+textValue(act,'ID'));
-      }
-    }
     const jsonMatcher = buildJsonPricingMatcher(dentalPricingRaw);
     // Preserve all existing Mandatory Tariff entries; supplements only fill
     // absent code/type combinations, never replace authoritative base prices.
@@ -1930,47 +1900,10 @@ async function handleRun(options = {}) {
     }
     showProgress(50, 'Comparing records');
     const output = extracted.map(rec => {
-      const adocKey=String(rec.ClaimID||'')+'|'+String(rec.ActivityID||'');
-      if(adocPricingActivities.has(adocKey) &&
-          (String(rec.ActivityType)==='11'||String(rec.ActivityType)==='3')) {
-        const code=String(rec.CPT||'').trim().toUpperCase();
-        const type=String(rec.ActivityType);
-        const netRaw=String(rec.Net??'').trim();
-        const net=netRaw!==''&&Number.isFinite(Number(netRaw))?Number(netRaw):null;
-        const diagnostic=type==='11'&&/^D0[1-7]$/.test(code);
-        const isZero=net!==null&&Math.abs(net)<=0.005;
-        let status='Unknown',remark='';
-        if(diagnostic) {
-          status=isZero?'Valid':'Invalid';
-          remark=isZero?'':'ADOC '+code+' must have Net 0.';
-        } else if(type==='11') {
-          remark='ADOC '+code+
-            ' pricing cannot be verified without the contracted series multiplier and applicable adjusters.';
-        } else if(adocLinkedCptActivities.has(adocKey)) {
-          status=isZero?'Valid':'Invalid';
-          remark=isZero?'':'Supporting CPT '+code+' linked to an ADOC class must have Net 0.';
-        } else {
-          // Do not apply legacy FFS tariff prices when ADOC event linkage
-          // is absent or the parent belongs to an earlier unavailable claim.
-          status='Unknown';
-          remark='CPT '+code+' on an ADOC claim requires event-level pricing/linkage review.';
-        }
-        return {
-          ClaimID:rec.ClaimID,ActivityID:rec.ActivityID,
-          ActivityType:type,CPT:code,ClaimedNet:rec.Net,
-          ClaimedQty:rec.Quantity,ReferenceNetPrice:'',
-          AppliedFactor:'',FactoredReference:'',
-          PricingContext:'ADOC v2.0 event pricing (FFS tariff not applied)',
-          PricingRow:null,XmlRow:rec,
-          isValid:status==='Valid',status,Remarks:remark,
-          ComputedRef:null,xmlNetNum:net,
-          PatientShare:rec.PatientShare||'0',
-          ClaimGross:rec.ClaimGross||'',ClaimNet:rec.ClaimNet||'',
-          ReceiverID:pricingReceiverID,
-          ClaimPayerID:rec.PayerID||'',PayerID:pricingReceiverID,
-          _adocPricingRow:true
-        };
-      }
+      const adocPriceRow=window.AdocPricing2027.priceRecord(
+        rec,adocPricingContext,{receiverID:pricingReceiverID}
+      );
+      if(adocPriceRow)return adocPriceRow;
       // Facility-specific mandatory price overrides must run BEFORE the
       // claim-Net-zero bypass and tariff/payer matching.
       const trueLifeZeroPriceRow = buildTrueLifeZeroPriceVenipunctureRow(rec, pricingReceiverID);
