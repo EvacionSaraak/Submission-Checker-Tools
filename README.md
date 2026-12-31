@@ -22,6 +22,21 @@ The site currently has five top-level tabs:
 
 The main navigation remembers the last tab opened and restores it on the next visit.
 
+## Backend organization and maintainability
+
+The ADOC subsystem is centralized under [`js/adoc/`](js/adoc/README.md).
+It has separate modules for the **2027 Mandatory Tariff**, claim scope,
+crosswalk references, event validation, pricing and Claim ID visuals.
+The main [Pricing Checker](js/checker_pricing.js) calls the ADOC pricing
+module before its legacy CPT/facility-factor logic. ADOC classes use
+**ADOC series multipliers**, not CPT-specific facility factors.
+
+The [ADOC implementation notes](docs/adoc-v2-implementation.md) explain
+current error-checking coverage and what cannot be verified from an
+uploaded XML. [Repository code conventions](docs/code-conventions.md)
+describe how future modules should be organized for readability.
+
+
 
 # Formatting
 
