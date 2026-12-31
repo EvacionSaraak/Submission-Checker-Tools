@@ -2446,27 +2446,34 @@
     updateMessage('Checking CPT modifiers...', false);
 
     try {
-      const [xmlText, eligibilityBuffer, minorProcedureData, clinicianSpecialtyMap, medicalPricingMap, modifierFactorRules] = await Promise.all([
-        readFileText(xmlFile),
-        eligibilityFile ? readFileArrayBuffer(eligibilityFile) : Promise.resolve(null),
-        loadMinorProcedureData(),
-        loadClinicianSpecialtyMap(),
-        loadMedicalPricingMap(),
-        loadModifierFactorRules()
-      ]);
-
-      const { codes: minorProcedureCodes, rules: minorProcedureRules } = minorProcedureData;
-      const xmlDoc = parseXml(xmlText);
-      const xmlData = collectXmlData(xmlDoc);
+      // First determine whether the XML contains ONLY the ADOC Wave 1
+      // claims. Such a submission does not need Eligibility.xlsx,
+      // Factors.xlsx, the non-ADOC medical tariff or procedure tables.
+      const xmlText=await readFileText(xmlFile);
+      const xmlDoc=parseXml(xmlText);
+      const xmlData=collectXmlData(xmlDoc);
       const xmlClaims=getDirectChildren(xmlDoc.documentElement,'Claim');
       const onlyAdocClaims=xmlClaims.length>0 && xmlClaims.every(claim=>
         xmlData.adocClaimIDs.has(getDirectChildText(claim,'ID')||'Unknown'));
+
       if(!eligibilityFile && !onlyAdocClaims)
         throw new Error('Eligibility workbook is required for non-ADOC claims.');
-      const eligibility = eligibilityFile
-        ? parseEligibilityWorkbook(eligibilityFile, eligibilityBuffer)
-        : {rows:[]};
-      const matcher = eligibilityFile ? buildEligibilityMatcher(eligibility.rows) : null;
+
+      const [eligibilityBuffer,minorProcedureData,clinicianSpecialtyMap,
+        medicalPricingMap,modifierFactorRules]=onlyAdocClaims
+        ? [null,{codes:new Set(),rules:new Map()},new Map(),new Map(),[]]
+        : await Promise.all([
+            readFileArrayBuffer(eligibilityFile),
+            loadMinorProcedureData(),
+            loadClinicianSpecialtyMap(),
+            loadMedicalPricingMap(),
+            loadModifierFactorRules()
+          ]);
+      const {codes:minorProcedureCodes,rules:minorProcedureRules}=minorProcedureData;
+      const eligibility=onlyAdocClaims
+        ? {rows:[]}
+        : parseEligibilityWorkbook(eligibilityFile,eligibilityBuffer);
+      const matcher=onlyAdocClaims?null:buildEligibilityMatcher(eligibility.rows);
       xmlData.records.push(...buildMissingMandatoryModifierRecords(
         xmlData,
         minorProcedureRules,
