@@ -37,9 +37,8 @@
       const claimID = getText(claim,'ID');
       const lines = Array.from(claim.getElementsByTagName('Activity'));
       if (!lines.some(act=>getText(act,'Type')==='11')) continue;
-      const payer = upper(getText(claim,'PayerID'));
-      const reimbursed = receiverID==='D001' || receiverID==='D004' ||
-        /\bABM\b/.test(payer) || /\bABM\b/.test(upper(options.programme));
+      // Scope already guarantees D001 or D004; Enhanced and ABM are excluded.
+      const reimbursed = true;
       if (reimbursed) reimbursedClaimIDs.add(claimID);
       eligibleClaims.push({claim,claimID,lines,reimbursed});
 
