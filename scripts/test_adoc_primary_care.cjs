@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const adoc=require('../js/adoc_validation_shared.js');
+const adoc=require('../js/adoc/scope.js');
 
 function element(name,text='',children=[]) {
   const node={tagName:name,localName:name,textContent:String(text),children};
