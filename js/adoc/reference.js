@@ -7,6 +7,12 @@
   'use strict';
   let state = null;
   let loading = null;
+  // The mapping workbook contributes class/adjuster metadata. Prices come
+  // exclusively from the effective 2027 Mandatory Tariff, not the older
+  // base-price field embedded in the compressed mapping dataset.
+  const tariff = root.AdocTariff2027 ||
+    (typeof require === 'function' ? require('./tariff.js') : null);
+  if (!tariff) throw new Error('Load ADOC tariff.js before reference.js');
   const DATA_DIR = '../data/';
   const FILES = Object.freeze({
     procedures: 'adoc_v2_procedures.gz.b64',
@@ -80,14 +86,13 @@
   // decisions are calculated from these raw adjuster factors.
   function lookupClassPrice(code) {
     const row = state?.classPrices.get(normalize(code));
-    if (!row) return null;
+    if (!row || !tariff.lookup(code)) return null;
     const factor = value => value === 'N/A' || value === '' || value == null
       ? null : Number(value);
     return {
       description: row[0],
       // Mandatory Tariff 2027 is the authoritative base-price reference.
-      basePriceAED: root.AdocTariff2027?.lookup(code)
-        ? root.AdocTariff2027.getBasePrice(code) : factor(row[1]),
+      basePriceAED: tariff.getBasePrice(code),
       paediatric: factor(row[2]), senior: factor(row[3]),
       newPatient: factor(row[4]), telemedicine: factor(row[5]),
       followup8to14Days: factor(row[6])
