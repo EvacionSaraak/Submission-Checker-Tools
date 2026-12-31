@@ -916,9 +916,20 @@
     const claimActivities = new Map();
     const claimDiagnoses = new Map();
     const claimPatientShares = new Map();
+    const adocClaimIDs = new Set();
+    const adocFindings = [];
 
     for (const claim of getDirectChildren(rootElement, 'Claim')) {
       const claimID = getDirectChildText(claim, 'ID') || 'Unknown';
+      const adocCheck = root.AdocModifierRules?.validateClaim?.(claim,{
+        receiverID,claimTypeMode:'MEDICAL'
+      });
+      if(adocCheck?.active) {
+        adocClaimIDs.add(claimID);
+        for(const finding of adocCheck.findings)
+          adocFindings.push({claimID,...finding});
+      }
+
       const memberID = normalizeMemberId(getDirectChildText(claim, 'MemberID'));
       const claimPayerID = normalizeIdentifier(getDirectChildText(claim, 'PayerID'));
       const encounter = getDirectChildren(claim, 'Encounter')[0] || getDirectChildren(claim, 'Encounte')[0];
@@ -1029,7 +1040,9 @@
       records: uniqueRecords,
       claimActivities,
       claimDiagnoses,
-      claimPatientShares
+      claimPatientShares,
+      adocClaimIDs,
+      adocFindings
     };
   }
 
@@ -1621,8 +1634,7 @@
 
       row.innerHTML =
         '<td colspan="16">'
-        + 'No modifier 24, 25, 50, '
-        + 'or 52 activities were found.'
+        + 'No applicable modifier or ADOC indicator errors were found.'
         + '</td>';
 
       tbody.appendChild(row);
@@ -2323,6 +2335,9 @@
     const existing = new Set(xmlData.records.map(record => `${record.ClaimID}|${record.ActivityID}|${record.Modifier}`));
     const synthetic = [];
     for (const [claimID, activities] of xmlData.claimActivities.entries()) {
+      // ADOC classes replace the legacy E/M pricing model. Do not infer
+      // mandatory Modifier 25/50 from bundled zero-priced CPTs.
+      if(xmlData.adocClaimIDs?.has(claimID)) continue;
       const hasPricedConsultation = activities.some(activity => isConsultationCode(activity.activityCode) && Number(activity.net || 0) > 0);
       const requires25 = activities.some(activity => {
         const rule = minorProcedureRules.get(normalizeCode(activity.activityCode));
@@ -2381,19 +2396,50 @@
     return synthetic;
   }
 
+  // Translate centrally validated ADOC observations into the Modifier
+  // Checker's existing table/export schema. No eligibility/VOI inference.
+  function createAdocResultRows(xmlData) {
+    return (xmlData.adocFindings || []).map(finding => {
+      const activity=(xmlData.claimActivities.get(finding.claimID)||[])
+        .find(item => item.activityID === finding.activityID) || {};
+      return {
+        ClaimID:finding.claimID,
+        MemberID:activity.memberID||'',
+        ActivityID:finding.activityID,
+        Date:activity.date||'',
+        OrderingClinician:activity.orderingClinician||'',
+        OrderingClinicianRaw:activity.orderingClinicianRaw||'',
+        PerformingClinician:activity.performingClinician||'',
+        PerformingClinicianRaw:activity.performingClinicianRaw||'',
+        Modifier:finding.modifier||'',
+        ActivityCode:finding.activityCode||activity.activityCode||'',
+        Quantity:activity.quantity??'',
+        Net:activity.net??'',
+        ReceiverID:xmlData.receiverID,
+        PayerID:activity.payerID||'',
+        FacilityID:activity.facilityID||'',
+        Insurer:xmlData.receiver?.insurer||'',
+        ObsCode:finding.observationCode||'',
+        ObsValueType:finding.observationType||'',
+        VOINumber:finding.observationValue||'',
+        EligibilityRow:null,
+        EligibilitySheet:'',
+        EligibilityRowNumber:'',
+        Status:finding.status,
+        valid:finding.status==='Valid',
+        Remarks:finding.remark
+      };
+    });
+  }
+
   async function runModifiersCheck(options) {
     const config = options || {};
     const xmlFile = resolveInputFile('xml-file', 'xml', config.xmlFile);
     const eligibilityFile = resolveInputFile('xlsx-file', 'eligibility', config.eligibilityFile);
 
-    if (!xmlFile || !eligibilityFile) {
-      const missing = [
-        !xmlFile ? 'XML file' : '',
-        !eligibilityFile ? 'Eligibility workbook' : ''
-      ].filter(Boolean).join(' and ');
-
-      const error = new Error(`${missing} is required.`);
-      updateMessage(error.message, true);
+    if (!xmlFile) {
+      const error=new Error('XML file is required.');
+      updateMessage(error.message,true);
       return createErrorWrapper(error);
     }
 
@@ -2402,7 +2448,7 @@
     try {
       const [xmlText, eligibilityBuffer, minorProcedureData, clinicianSpecialtyMap, medicalPricingMap, modifierFactorRules] = await Promise.all([
         readFileText(xmlFile),
-        readFileArrayBuffer(eligibilityFile),
+        eligibilityFile ? readFileArrayBuffer(eligibilityFile) : Promise.resolve(null),
         loadMinorProcedureData(),
         loadClinicianSpecialtyMap(),
         loadMedicalPricingMap(),
@@ -2411,22 +2457,29 @@
 
       const { codes: minorProcedureCodes, rules: minorProcedureRules } = minorProcedureData;
       const xmlDoc = parseXml(xmlText);
-      const eligibility = parseEligibilityWorkbook(eligibilityFile, eligibilityBuffer);
-      const matcher = buildEligibilityMatcher(eligibility.rows);
       const xmlData = collectXmlData(xmlDoc);
+      const xmlClaims=getDirectChildren(xmlDoc.documentElement,'Claim');
+      const onlyAdocClaims=xmlClaims.length>0 && xmlClaims.every(claim=>
+        xmlData.adocClaimIDs.has(getDirectChildText(claim,'ID')||'Unknown'));
+      if(!eligibilityFile && !onlyAdocClaims)
+        throw new Error('Eligibility workbook is required for non-ADOC claims.');
+      const eligibility = eligibilityFile
+        ? parseEligibilityWorkbook(eligibilityFile, eligibilityBuffer)
+        : {rows:[]};
+      const matcher = eligibilityFile ? buildEligibilityMatcher(eligibility.rows) : null;
       xmlData.records.push(...buildMissingMandatoryModifierRecords(
         xmlData,
         minorProcedureRules,
         modifierFactorRules
       ));
       const claimContext = buildClaimModifierContext(xmlData.claimActivities, minorProcedureCodes, xmlData.claimDiagnoses, xmlData.claimPatientShares);
-      const claimEligibilityMatches = resolveClaimEligibilityMatches(
-        xmlData.records,
-        xmlData.claimActivities,
-        matcher
-      );
+      const standardRecords=xmlData.records.filter(record=>
+        !xmlData.adocClaimIDs.has(record.ClaimID));
+      const claimEligibilityMatches=matcher
+        ? resolveClaimEligibilityMatches(standardRecords,xmlData.claimActivities,matcher)
+        : new Map();
 
-      const results = xmlData.records.map((record) =>
+      const results = standardRecords.map((record) =>
         analyzeRecord(
           record,
           claimEligibilityMatches.get(record.ClaimID) || null,
@@ -2439,6 +2492,10 @@
           modifierFactorRules
         )
       );
+
+      // ADOC modifiers 24/52 are rejected directly, and indicator formatting
+      // is checked without applying FFS modifier price/VOI assumptions.
+      results.push(...createAdocResultRows(xmlData));
 
       lastResults = results;
       lastWorkbook = buildResultsWorkbook(results);
