@@ -28,6 +28,7 @@ on:
       - 'data/adoc_v2_*.gz.b64'
       - 'scripts/test_adoc_v2_reference.cjs'
       - 'scripts/test_adoc_2027_tariff_pricing.cjs'
+      - 'scripts/test_adoc_module_imports.cjs'
       - 'js/checker_schema.js'
       - 'js/medical_validation_shared.js'
       - 'scripts/run_new_checker_tests.js'
@@ -48,7 +49,7 @@ jobs:
           grep -q '../css/vendor/bootstrap-5.3.2.min.css' html/unified_checker.html
           grep -q '../js/vendor/bootstrap-5.3.2.bundle.min.js' html/unified_checker.html
       - name: Syntax checks
-        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc/tariff.js && node --check js/adoc/pricing.js && node --check js/adoc/scope.js && node --check js/adoc/reference.js && node --check scripts/test_adoc_v2_reference.cjs && node --check scripts/test_adoc_2027_tariff_pricing.cjs && node --check js/checker_auths.js && node --check js/checker_pricing.js && node --check js/adoc/claim_ids.js && node --check scripts/test_adoc_dseries_auth_and_visuals.cjs && node --check js/adoc/events.js && node --check scripts/test_adoc_presubmission.cjs && node --check scripts/test_adoc_primary_care.cjs && node --check js/icd_exclusion_local.js && node --check js/checker_exclusions.js && node --check scripts/test_icd_exclusions_fy2027.cjs && node --check js/icd_smart_fallback.js && node --check scripts/test_icd_smart_fallback.cjs && node --check scripts/test_icd_exclusion_endtoend.cjs && node --check js/unified_checker.js && node --check scripts/test_solo_copy_controls.cjs
+        run: node --check js/checker_schema.js && node --check js/medical_validation_shared.js && node --check scripts/run_new_checker_tests.js && node --check js/adoc/tariff.js && node --check js/adoc/pricing.js && node --check js/adoc/scope.js && node --check js/adoc/reference.js && node --check scripts/test_adoc_v2_reference.cjs && node --check scripts/test_adoc_2027_tariff_pricing.cjs && node --check scripts/test_adoc_module_imports.cjs && node --check js/checker_auths.js && node --check js/checker_pricing.js && node --check js/adoc/claim_ids.js && node --check scripts/test_adoc_dseries_auth_and_visuals.cjs && node --check js/adoc/events.js && node --check scripts/test_adoc_presubmission.cjs && node --check scripts/test_adoc_primary_care.cjs && node --check js/icd_exclusion_local.js && node --check js/checker_exclusions.js && node --check scripts/test_icd_exclusions_fy2027.cjs && node --check js/icd_smart_fallback.js && node --check scripts/test_icd_smart_fallback.cjs && node --check scripts/test_icd_exclusion_endtoend.cjs && node --check js/unified_checker.js && node --check scripts/test_solo_copy_controls.cjs
       - name: Run complete legacy checker regression suite (known pre-existing failures)
         continue-on-error: true
         run: node scripts/run_new_checker_tests.js
@@ -66,6 +67,8 @@ jobs:
         run: node scripts/test_adoc_presubmission.cjs
       - name: Verify ADOC D-Series authorization exemption and Claim ID underlining
         run: node scripts/test_adoc_dseries_auth_and_visuals.cjs
+      - name: Verify organized ADOC module loading in all checker pages
+        run: node scripts/test_adoc_module_imports.cjs
       - name: Verify 2027 ADOC base tariff and isolated pricing routing
         run: node scripts/test_adoc_2027_tariff_pricing.cjs
       - name: Verify ADOC v2.0 classes, prices, mappings and activation gate
