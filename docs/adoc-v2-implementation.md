@@ -3,6 +3,7 @@
 Source inputs supplied by the user:
 - **ADOC v2.0 - Classification Mapping Tool.xlsx**
 - **ADOC v2.0 - Price List.xlsx**
+- **Mandatory Tariff 2027 v1.0**, effective 1 January 2027 (115 ADOC class prices).
 
 The source workbooks are not bundled with the public website. Only compact reference
 tables are committed, without patient information.
@@ -23,12 +24,13 @@ class-shaped code on a non-`-AD` claim.
 ## Implemented now
 
 - **115 v2.0 class codes:** 17 P, 56 C, 31 S, 7 D and 4 M. Stored as the
-  version-specific registry in `js/adoc_validation_shared.js`. P12, C52 and
+  version-specific registry in `js/adoc/scope.js`. P12, C52 and
   M01–M04 now exist. Stale codes such as S55 and D08 are no longer accepted.
 - **Activity Type 11** and **class-code format** checks run within the existing
   post-2027 `-AD` scope.
-- **115 base-price references in AED** in `getAdocBasePrice(code)`. N/A is
+- **115 base-price references in AED** in `js/adoc/tariff.js` and `getAdocBasePrice(code)`. N/A is
   represented by `null`, not zero; zero-valued classes are explicitly zero.
+  The 2027 tariff corrects **S24 from AED 135.37 to AED 215.00**.
   `getPricingFramework(...)` exposes base-price references only.
 - **Classification mapping tool reference:**
   - 6,366 CPT mappings, physician-/non-physician-led alternatives and
@@ -49,7 +51,7 @@ class-shaped code on a non-`-AD` claim.
 
 ## Current-submission ADOC error checking (December 2026 update)
 
-The operational Schema Checker now uses `js/adoc_pre_submission.js` for
+The operational Schema Checker now uses `js/adoc/events.js` for
 **only the claims in the uploaded XML**. No previous-claim status, remittance
 history, external authorization result, or historical encounter is queried.
 
@@ -79,6 +81,8 @@ Parent Claim IDs that refer to an **earlier claim not in the current XML are
 not rejected**. Current-XML cross-claim comparisons do not reveal earlier
 claim statuses or history.
 
+The Pricing Checker now calls the dedicated `js/adoc/pricing.js` adapter before legacy CPT/facility factors. ADOC **gross base tariffs are not Activity.Net**: payable pricing requires relevant adjusters, a contracted **ADOC series multiplier**, and patient share. The old CPT-level factors do not apply. The tariff cannot by itself establish an expected Net value.
+
 The Pricing Checker now uses an ADOC-aware path for government-funded claims:
 D-Series Net 0 and explicitly linked Type 3 supporting CPT Net 0 can be
 evaluated without applying legacy CPT tariffs. Payable P/C/S/M prices
@@ -101,8 +105,8 @@ from a single CPT mapping. The spreadsheet classifies **individual activity line
 it does not decide which activity lines constitute one billable event.
 
 Deferred pending authoritative rules/evidence:
-- ADOC event counting, multiple events in one claim, same-day/grouping and
-  event-level classification.
+- Remaining ADOC event-level counting exceptions and class selection beyond the
+  same-day/grouping and parent-link rules already enforced.
 - Proof of who **led** the event (not automatically the Ordering Clinician)
   and the **predominant** clinical diagnosis.
 - Automatic detection that a claim is missing an ADOC event.
@@ -116,13 +120,21 @@ Deferred pending authoritative rules/evidence:
 The mapping workbook notes that its CPT list will need updating for the 2024
 CPT code-set. An absent/unmapped CPT is **not** an invalid claim.
 
-## Regression
+## Backend organization
+
+The ADOC source modules now live together in `js/adoc/`: `tariff.js`, `scope.js`, `reference.js`, `events.js`, `pricing.js`, and `claim_ids.js`. See `js/adoc/README.md` for responsibilities, import order and pricing decisions, and `docs/code-conventions.md` for repository-wide readability standards. The generic Schema, Authorization and Pricing checkers contain only integration adapters; do not duplicate ADOC tariff definitions there.
+
+## Verification
 
 `node scripts/test_adoc_v2_reference.cjs`
 
-The regression checks the 2027/suffix activation, new/retired classes, all
+Automated checks cover the 2027/suffix activation, new/retired classes, all
 115 price entries, 6,366 CPT / 119 specialty / 1,268 diagnosis records,
 representative mappings, and the untouched event-level counting placeholder.
 
 Reference data load failures do not remove existing schema validation or
 generate false claim-level classification or price errors.
+
+`node scripts/test_adoc_2027_tariff_pricing.cjs`
+
+The 2027 pricing checks verify S24, D-Series zero prices, N/A classes, the ADOC series multiplier boundary and the non-ADOC/Enhanced fee-for-service routing.
