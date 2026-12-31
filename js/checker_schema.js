@@ -1996,6 +1996,7 @@
                 if (window.AdocValidationShared) {
                     const adocFindings = window.AdocValidationShared.validateSchemaClaim(claim, {
                         claimTypeMode,
+                        receiverID,
                         payerID
                     });
                     adocFindings.forEach(finding => {
@@ -2012,6 +2013,7 @@
                     const primaryCareFindings =
                         window.AdocValidationShared.validatePrimaryCareClinicians?.(claim, {
                             claimTypeMode,
+                            receiverID,
                             payerID,
                             clinicianSpecialtyMap,
                             clinicianNameMap,
@@ -2165,7 +2167,8 @@
                             // guidance into automatic invalid remarks.
                             if (window.AdocV2Reference && window.AdocValidationShared) {
                                 const hasEligibleAdoc = Array.from(xmlDocument.getElementsByTagName('Claim')).some(claim => {
-                                    const scope = window.AdocValidationShared.getScopeDecision(claim, { claimTypeMode });
+                                    const headerReceiverID = safeTextByTag(xmlDocument.querySelector('Header'), 'ReceiverID');
+                                    const scope = window.AdocValidationShared.getScopeDecision(claim, { claimTypeMode, receiverID: headerReceiverID });
                                     return scope.active && scope.applicable;
                                 });
                                 if (hasEligibleAdoc) {
