@@ -1462,7 +1462,7 @@ async function parseXML(suppliedFile = null) {
       .map(claim => ({
         claim,
         framework: window.AdocValidationShared.getObservationFramework(claim, {
-          claimTypeMode
+          claimTypeMode, receiverID
         })
       }))
       .filter(entry => entry.framework.active && entry.framework.activities.length > 0);
