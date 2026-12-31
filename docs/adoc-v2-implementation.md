@@ -10,11 +10,13 @@ tables are committed, without patient information.
 
 ## Activation (unchanged)
 
+**Current internal rollout (workshop 21 December 2026): only Thiqa D001 and Daman Basic D004.** Although the DoH presentation lists ABM in official Wave 1, this checker currently excludes ABM and Daman Enhanced (A001), as explicitly requested. The Header ReceiverID must be known; Claim.PayerID alone cannot distinguish Daman Basic from Enhanced.
+
 ADOC validation applies only when all of these are true:
 1. The **claim ID ends in `-AD`** (case-insensitive).
 2. **Encounter.Start is 1 January 2027 or later.** Date is based on the
    encounter, not XML upload date.
-3. The existing ADOC claim scope permits the relevant medical/insured claim.
+3. **Header.ReceiverID is D001 or D004**, and the existing scope permits the medical/insured claim.
    The existing dental/self-pay exclusion and Encounter Type rules are unchanged.
 
 Ordinary claims, older encounters, and claim IDs without `-AD` do not receive
@@ -120,9 +122,25 @@ Deferred pending authoritative rules/evidence:
 The mapping workbook notes that its CPT list will need updating for the 2024
 CPT code-set. An absent/unmapped CPT is **not** an invalid claim.
 
+## Workshop modifier update
+
+DoH workshop *ADOC Go-Live — Technical Details*, 21 December 2026,
+slides 6, 16, 18–19: legacy CPT modifiers **24 and 52** are replaced by
+ADOC observation indicators `FollowupExemption` and
+`Followup14day` respectively. The ADOC Modifier Checker now flags
+these legacy modifiers as Invalid when supplied on eligible D001/D004
+claims. It validates the seven indicator codes, case-sensitive spelling,
+`Type=Text`, permitted values and placement on ADOC Type 11 lines.
+Need for a follow-up indicator cannot be inferred without earlier
+claim/encounter history and is not automatically invalidated.
+
+Ordinary FFS and Daman Enhanced modifiers retain their existing
+eligibility, VOI and facility-factor logic. A standalone ADOC-only
+Modifier check can run from XML without an eligibility workbook.
+
 ## Backend organization
 
-The ADOC source modules now live together in `js/adoc/`: `tariff.js`, `scope.js`, `reference.js`, `events.js`, `pricing.js`, and `claim_ids.js`. See `js/adoc/README.md` for responsibilities, import order and pricing decisions, and `docs/code-conventions.md` for repository-wide readability standards. The generic Schema, Authorization and Pricing checkers contain only integration adapters; do not duplicate ADOC tariff definitions there.
+The ADOC source modules now live together in `js/adoc/`: `tariff.js`, `scope.js`, `reference.js`, `events.js`, `pricing.js`, `modifiers.js`, and `claim_ids.js`. See `js/adoc/README.md` for responsibilities, import order and pricing decisions, and `docs/code-conventions.md` for repository-wide readability standards. The generic Schema, Authorization and Pricing checkers contain only integration adapters; do not duplicate ADOC tariff definitions there.
 
 ## Verification
 
