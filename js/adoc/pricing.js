@@ -49,7 +49,8 @@
         const id=getText(act,'ID');
         const code=upper(getText(act,'Code'));
         const record=tariff.lookup(code);
-        if (!record) continue;
+        // Even an unrecognized Activity Type 11 ADOC code must never fall
+        // through to legacy CPT factor pricing; Schema handles its validity.
         const ref={claimID,id,type,code,reimbursed,record,activity:act};
         classes.set(key(claimID,id),ref);
         activities.set(key(claimID,id),ref);
@@ -81,7 +82,7 @@
     const isZero=near(net,0);
     let status='Unknown',remark='';
 
-    if(type==='11' && entry.record.series==='D') {
+    if(type==='11' && entry.record?.series==='D') {
       status=isZero?'Valid':'Invalid';
       remark=isZero?'':'ADOC '+code+' must have Net 0.';
     } else if(type==='3') {
@@ -94,7 +95,7 @@
       }
     } else if(type==='11' && base===null) {
       remark='ADOC '+code+' has no published base tariff (N/A). Price cannot be validated.';
-    } else if(type==='11' && entry.record.isZeroTariff && entry.reimbursed) {
+    } else if(type==='11' && entry.record?.isZeroTariff && entry.reimbursed) {
       status=isZero?'Valid':'Invalid';
       remark=isZero?'':'ADOC '+code+' has a zero gross base tariff; verify this payable class has Net 0.';
     } else if(type==='11') {
